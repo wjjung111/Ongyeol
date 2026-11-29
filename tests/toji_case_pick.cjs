@@ -50,7 +50,7 @@ const outDir=process.env.TOJI_OUT||'';
 
   // ① 2번 필지만 그 밖의 요인 사례 #2 → 표준지 B 블록이 #2로, 아직 입력 안 함 → 블록 칸에 바로 입력
   const e1=await page.evaluate(()=>{
-    const sel=document.querySelectorAll('#tblSisan tr')[2].querySelector('select');sel.value='t1';sel.dispatchEvent(new Event('change'));
+    const sel=document.querySelectorAll('#tblSisan tr')[2].querySelector('select:not([data-std])');sel.value='t1';sel.dispatchEvent(new Event('change'));
     const blk=()=>document.getElementById('etcBlk-1');
     const before={etc:GONGSI_RESULT.rows[1].etc,warn:blk().textContent,pick:blk().querySelector('select').value,time:blk().querySelector('[data-f="eTime"]').value};
     const f3=blk().querySelector('[data-f="e_f3"]');f3.focus();f3.value='0.90';f3.dispatchEvent(new Event('input'));
