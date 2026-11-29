@@ -147,6 +147,9 @@
   .jb-rt-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;font-size:12px;}
   .jb-rt-head input{font:inherit;font-size:12px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:3px;width:170px;}
   .jb-rt-sel{color:#334155;} .jb-rt-sel b{color:#1e3a8a;}
+  /* 지역 목록 접기(2026-11-30) — 접으면 검색칸·목록을 숨기고 「선택: 전북 > 군산시」만. 상태는 이 브라우저에 기억 */
+  .jb-rt-fold{margin-left:auto;}
+  .jb-rt.folded #jbRegQ,.jb-rt.folded .jb-rt-box{display:none;}
   .jb-rt-box{max-height:220px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:4px;background:#fff;}
   .jb-rt-box table{width:100%;border-collapse:collapse;font-size:12px;}
   .jb-rt-box th{position:sticky;top:0;z-index:1;background:#e2e8f0;padding:4px 6px;text-align:left;font-size:12px;font-weight:600;color:#1a2744;border:none;border-bottom:1px solid #cbd5e1;}
@@ -738,7 +741,7 @@
             </div>
             <!-- 시점수정 계산기(arm_시점수정.html 토지 탭)·집건 시점수정 창과 같은 지역 표: 검색칸 + 지역1~지역3 줄 클릭 선택 -->
             <div class="jb-rt" id="jbRegTable" style="display:none">
-              <div class="jb-rt-head"><input type="text" id="jbRegQ" placeholder="지역 검색 (예: 완산, 수원)" autocomplete="off" aria-label="지가변동률 지역 검색"><span class="jb-rt-sel" id="jbRegSel"></span></div>
+              <div class="jb-rt-head"><input type="text" id="jbRegQ" placeholder="지역 검색 (예: 완산, 수원)" autocomplete="off" aria-label="지가변동률 지역 검색"><span class="jb-rt-sel" id="jbRegSel"></span><button type="button" class="btn gh sm jb-rt-fold" id="jbRegFold" onclick="jbRegFold()" aria-expanded="true">▲ 지역 목록 접기</button></div>
               <div class="jb-rt-box" id="jbRegBox"><table><thead><tr id="jbRegHead"></tr></thead><tbody id="jbRegBody"></tbody></table></div>
             </div>
             <div class="status" id="jbStatus"></div>
@@ -2681,6 +2684,14 @@ document.getElementById('jbRegBody').addEventListener('click',function(e){
   if(![].some.call(selR.options,function(o){return o.value===k;}))return;
   selR.value=k;renderJbRegTable();jbCompute();
 });
+// 지역 목록 접기/펼치기(2026-11-30) — 상태 기억(새 localStorage 키 JB_FOLD_KEY, 건과 무관)
+var JB_FOLD_KEY='tojigeonmul-jb-reg-fold';
+function jbRegFoldApply(f,boot){var t=document.getElementById('jbRegTable'),b=document.getElementById('jbRegFold');if(!t||!b)return;
+  t.classList.toggle('folded',f);b.textContent=f?'▼ 지역 목록 펼치기':'▲ 지역 목록 접기';b.setAttribute('aria-expanded',f?'false':'true');
+  if(!f&&!boot&&jbState.regs)renderJbRegTable(true);}   // 펼치면 고른 줄로 스크롤
+function jbRegFold(v){var t=document.getElementById('jbRegTable'),f=v==null?!(t&&t.classList.contains('folded')):!!v;
+  jbRegFoldApply(f);lsSet(JB_FOLD_KEY,f?'1':null);}
+jbRegFoldApply(lsGet(JB_FOLD_KEY)==='1',true);
 document.getElementById('jbRegQ').addEventListener('input',function(){renderJbRegTable(!this.value.trim());});   // 검색칸을 비우면 고른 줄로 다시 스크롤
 document.getElementById('jb_selRegion').onchange=function(){renderJbRegTable();jbCompute();};
 document.getElementById('jb_selUse').onchange=jbCompute;
