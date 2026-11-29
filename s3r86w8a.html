@@ -1630,28 +1630,36 @@ function RightMemo({caseId,collapsed,setCollapsed}){
   // 삭제
   const del=(id)=>save(notesRef.current.filter(n=>n.id!==id));
 
-  if(collapsed)return(<div style={{width:28,minHeight:"100vh",background:"#fafbfc",cursor:"pointer",display:"flex",alignItems:"flex-start",paddingTop:12,justifyContent:"center",flexShrink:0,borderLeft:"1px solid #e2e5ea"}} onClick={()=>setCollapsed(false)}>
-    <span style={{color:"#666",fontSize:11,writingMode:"vertical-rl",letterSpacing:2}}>◀ 메모</span>
+  // 위쪽 가로 메모장(2026-11-29 사용자 요청 — 오른쪽 세로 칸 → 요약 띠 위 가로 띠). 접으면 한 줄(메모 수·최근 글 미리보기)
+  const last=notes.find(n=>n.type==="text");
+  if(collapsed)return(<div className="memo-top memo-collapsed" style={{display:"flex",alignItems:"center",gap:8,background:"#fafbfc",border:"1px solid #e2e5ea",borderRadius:6,padding:"4px 10px",marginBottom:8,cursor:"pointer",fontSize:12,minWidth:0}} onClick={()=>setCollapsed(false)}>
+    <span className="memo-open" style={{fontWeight:700,color:"#1a2744",whiteSpace:"nowrap"}}>📝 메모 ▼</span>
+    <span style={{color:"#64748b",whiteSpace:"nowrap"}}>{notes.length?notes.length+"개":"없음"}</span>
+    {last&&<span style={{color:"#475569",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>· {String(last.content).replace(/\s+/g," ")}</span>}
   </div>);
-  return(<div style={{width:280,minHeight:"100vh",background:"#fafbfc",borderLeft:"1px solid #e2e5ea",padding:"12px 10px",overflowY:"auto",flexShrink:0,fontSize:12}}>
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-      <span style={{fontWeight:700,fontSize:13,color:"#1a2744"}}>📝 메모장</span>
-      <span style={{cursor:"pointer",fontSize:10,color:"#94a3b8"}} onClick={()=>setCollapsed(true)}>접기 ▶</span>
-    </div>
-    <div style={{marginBottom:8,fontSize:10,color:"#888"}}>이미지: Ctrl+V로 붙여넣기</div>
-    {saveErr&&<div style={{marginBottom:8,padding:"7px 9px",background:"#fef2f2",border:"1px solid #fecaca",borderRadius:4,color:"#b91c1c",fontSize:11,lineHeight:1.5}}>{saveErr}
-      <div><button style={{marginTop:4,padding:"3px 10px",borderRadius:6,border:"1px solid #cbd5e1",background:"#fff",color:"#1e293b",fontSize:11,fontWeight:600,cursor:"pointer"}} onClick={()=>save(notesRef.current)}>다시 저장</button></div>
-    </div>}
-    <textarea style={{width:"100%",border:"1px solid #e2e5ea",borderRadius:4,padding:6,fontSize:12,resize:"vertical",minHeight:50,outline:"none",fontFamily:"inherit"}} value={text} onChange={e=>setText(e.target.value)} onPaste={handlePaste} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();addText();}}} placeholder="텍스트 입력 후 Enter / 이미지 Ctrl+V"/>
-    <button style={{width:"100%",padding:"5px 0",borderRadius:4,border:"none",background:"#2563eb",color:"#fff",fontWeight:600,fontSize:11,cursor:"pointer",marginTop:4,marginBottom:10}} onClick={addText}>+ 메모 추가</button>
-    {notes.map(n=><div key={n.id} style={{background:"#fff",border:"1px solid #e2e5ea",borderRadius:4,padding:8,marginBottom:6,position:"relative"}}>
+  return(<div className="memo-top" style={{display:"flex",gap:10,alignItems:"stretch",background:"#fafbfc",border:"1px solid #e2e5ea",borderRadius:6,padding:"8px 10px",marginBottom:8,fontSize:12,minWidth:0}}>
+    <div style={{width:280,flexShrink:0,display:"flex",flexDirection:"column"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}}>
-        <span style={{fontSize:10,color:"#999"}}>{n.time}</span>
-        <span style={{cursor:"pointer",color:"#dc2626",fontSize:10,fontWeight:700}} onClick={()=>del(n.id)}>✕</span>
+        <span style={{fontWeight:700,fontSize:13,color:"#1a2744"}}>📝 메모장 <span style={{fontWeight:400,fontSize:10,color:"#888"}}>이미지: Ctrl+V</span></span>
+        <span className="memo-close" style={{cursor:"pointer",fontSize:10,color:"#94a3b8"}} onClick={()=>setCollapsed(true)}>접기 ▲</span>
       </div>
-      {n.type==="text"&&<div style={{fontSize:12,whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{n.content}</div>}
-      {n.type==="image"&&<img src={n.content} style={{width:"100%",borderRadius:3,cursor:"pointer"}} onClick={()=>setViewer(n.content)}/>}
-    </div>)}
+      {saveErr&&<div style={{marginBottom:6,padding:"7px 9px",background:"#fef2f2",border:"1px solid #fecaca",borderRadius:4,color:"#b91c1c",fontSize:11,lineHeight:1.5}}>{saveErr}
+        <div><button style={{marginTop:4,padding:"3px 10px",borderRadius:6,border:"1px solid #cbd5e1",background:"#fff",color:"#1e293b",fontSize:11,fontWeight:600,cursor:"pointer"}} onClick={()=>save(notesRef.current)}>다시 저장</button></div>
+      </div>}
+      <textarea style={{width:"100%",boxSizing:"border-box",border:"1px solid #e2e5ea",borderRadius:4,padding:6,fontSize:12,resize:"vertical",minHeight:50,outline:"none",fontFamily:"inherit"}} value={text} onChange={e=>setText(e.target.value)} onPaste={handlePaste} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();addText();}}} placeholder="텍스트 입력 후 Enter / 이미지 Ctrl+V"/>
+      <button style={{width:"100%",padding:"5px 0",borderRadius:4,border:"none",background:"#2563eb",color:"#fff",fontWeight:600,fontSize:11,cursor:"pointer",marginTop:4}} onClick={addText}>+ 메모 추가</button>
+    </div>
+    <div className="memo-list" style={{flex:1,minWidth:0,display:"flex",gap:6,overflowX:"auto",alignItems:"flex-start",paddingBottom:2}}>
+      {!notes.length&&<div style={{color:"#94a3b8",fontSize:11,alignSelf:"center"}}>메모가 없습니다 — 왼쪽 칸에 쓰고 Enter, 캡처는 Ctrl+V</div>}
+      {notes.map(n=><div key={n.id} style={{flex:"0 0 220px",maxHeight:150,overflowY:"auto",background:"#fff",border:"1px solid #e2e5ea",borderRadius:4,padding:8,position:"relative",boxSizing:"border-box"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}}>
+          <span style={{fontSize:10,color:"#999"}}>{n.time}</span>
+          <span style={{cursor:"pointer",color:"#dc2626",fontSize:10,fontWeight:700}} onClick={()=>del(n.id)}>✕</span>
+        </div>
+        {n.type==="text"&&<div style={{fontSize:12,whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{n.content}</div>}
+        {n.type==="image"&&<img src={n.content} style={{width:"100%",borderRadius:3,cursor:"pointer"}} onClick={()=>setViewer(n.content)}/>}
+      </div>)}
+    </div>
     {/* 이미지 뷰어 */}
     {viewer&&<div style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.85)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:9999,cursor:"pointer"}} onClick={()=>setViewer(null)}>
       <img src={viewer} style={{maxWidth:"90vw",maxHeight:"90vh",borderRadius:8}}/>
@@ -5306,6 +5314,7 @@ function App(){
     <CaseRail items={allCases} curKey={MY+":"+currentId} onOpen={c=>caseOp(c.kind,"open",c.id)} onDel={c=>caseOp(c.kind,"del",c.id)} onNew={newCase} onAll={()=>setShowList(!showList)} allOn={showList} collapsed={leftCollapsed} setCollapsed={setLeftCollapsed}/>
     <div ref={centerRef} style={{flex:1,minWidth:0,padding:12,overflowY:"auto"}}>
     {/* 요약 띠 = 지금 건 + 저장 상태 + 되돌리기. 「💾 저장」은 1번 탭에서는 접수번호 칸 위(Step1), 다른 탭에서는 여기 */}
+    <RightMemo caseId={currentId} collapsed={rightCollapsed} setCollapsed={setRightCollapsed}/>
     <SummaryBar ov={ov} step={step} res={result}>
         {leftCollapsed&&<button style={{...S.btn,...BTN.p,fontSize:12}} onClick={newCase}>+ 새 평가서</button>}
         {leftCollapsed&&<button style={{...S.btn,...(showList?BTN.on:BTN.s),fontSize:12}} onClick={()=>setShowList(!showList)}>📂 저장된 건 ({allCases.length})</button>}
@@ -5382,7 +5391,6 @@ function App(){
       {step<2?<button style={{...S.btn,...BTN.p}} onClick={()=>setStep(step+1)}>다음 →</button>:<div/>}
     </div>
     </div>{/* 중앙 메인 끝 */}
-    <RightMemo caseId={currentId} collapsed={rightCollapsed} setCollapsed={setRightCollapsed}/>
   </div>);
 }
 
@@ -6032,28 +6040,36 @@ function RightMemo({caseId,collapsed,setCollapsed}){
   // 삭제
   const del=(id)=>save(notesRef.current.filter(n=>n.id!==id));
 
-  if(collapsed)return(<div style={{width:28,minHeight:"100vh",background:"#fafbfc",cursor:"pointer",display:"flex",alignItems:"flex-start",paddingTop:12,justifyContent:"center",flexShrink:0,borderLeft:"1px solid #e2e5ea"}} onClick={()=>setCollapsed(false)}>
-    <span style={{color:"#666",fontSize:11,writingMode:"vertical-rl",letterSpacing:2}}>◀ 메모</span>
+  // 위쪽 가로 메모장(2026-11-29 사용자 요청 — 오른쪽 세로 칸 → 요약 띠 위 가로 띠). 접으면 한 줄(메모 수·최근 글 미리보기)
+  const last=notes.find(n=>n.type==="text");
+  if(collapsed)return(<div className="memo-top memo-collapsed" style={{display:"flex",alignItems:"center",gap:8,background:"#fafbfc",border:"1px solid #e2e5ea",borderRadius:6,padding:"4px 10px",marginBottom:8,cursor:"pointer",fontSize:12,minWidth:0}} onClick={()=>setCollapsed(false)}>
+    <span className="memo-open" style={{fontWeight:700,color:"#1a2744",whiteSpace:"nowrap"}}>📝 메모 ▼</span>
+    <span style={{color:"#64748b",whiteSpace:"nowrap"}}>{notes.length?notes.length+"개":"없음"}</span>
+    {last&&<span style={{color:"#475569",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>· {String(last.content).replace(/\s+/g," ")}</span>}
   </div>);
-  return(<div style={{width:280,minHeight:"100vh",background:"#fafbfc",borderLeft:"1px solid #e2e5ea",padding:"12px 10px",overflowY:"auto",flexShrink:0,fontSize:12}}>
-    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-      <span style={{fontWeight:700,fontSize:13,color:"#1a2744"}}>📝 메모장</span>
-      <span style={{cursor:"pointer",fontSize:10,color:"#94a3b8"}} onClick={()=>setCollapsed(true)}>접기 ▶</span>
-    </div>
-    <div style={{marginBottom:8,fontSize:10,color:"#888"}}>이미지: Ctrl+V로 붙여넣기</div>
-    {saveErr&&<div style={{marginBottom:8,padding:"7px 9px",background:"#fef2f2",border:"1px solid #fecaca",borderRadius:4,color:"#b91c1c",fontSize:11,lineHeight:1.5}}>{saveErr}
-      <div><button style={{marginTop:4,padding:"3px 10px",borderRadius:6,border:"1px solid #cbd5e1",background:"#fff",color:"#1e293b",fontSize:11,fontWeight:600,cursor:"pointer"}} onClick={()=>save(notesRef.current)}>다시 저장</button></div>
-    </div>}
-    <textarea style={{width:"100%",border:"1px solid #e2e5ea",borderRadius:4,padding:6,fontSize:12,resize:"vertical",minHeight:50,outline:"none",fontFamily:"inherit"}} value={text} onChange={e=>setText(e.target.value)} onPaste={handlePaste} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();addText();}}} placeholder="텍스트 입력 후 Enter / 이미지 Ctrl+V"/>
-    <button style={{width:"100%",padding:"5px 0",borderRadius:4,border:"none",background:"#2563eb",color:"#fff",fontWeight:600,fontSize:11,cursor:"pointer",marginTop:4,marginBottom:10}} onClick={addText}>+ 메모 추가</button>
-    {notes.map(n=><div key={n.id} style={{background:"#fff",border:"1px solid #e2e5ea",borderRadius:4,padding:8,marginBottom:6,position:"relative"}}>
+  return(<div className="memo-top" style={{display:"flex",gap:10,alignItems:"stretch",background:"#fafbfc",border:"1px solid #e2e5ea",borderRadius:6,padding:"8px 10px",marginBottom:8,fontSize:12,minWidth:0}}>
+    <div style={{width:280,flexShrink:0,display:"flex",flexDirection:"column"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}}>
-        <span style={{fontSize:10,color:"#999"}}>{n.time}</span>
-        <span style={{cursor:"pointer",color:"#dc2626",fontSize:10,fontWeight:700}} onClick={()=>del(n.id)}>✕</span>
+        <span style={{fontWeight:700,fontSize:13,color:"#1a2744"}}>📝 메모장 <span style={{fontWeight:400,fontSize:10,color:"#888"}}>이미지: Ctrl+V</span></span>
+        <span className="memo-close" style={{cursor:"pointer",fontSize:10,color:"#94a3b8"}} onClick={()=>setCollapsed(true)}>접기 ▲</span>
       </div>
-      {n.type==="text"&&<div style={{fontSize:12,whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{n.content}</div>}
-      {n.type==="image"&&<img src={n.content} style={{width:"100%",borderRadius:3,cursor:"pointer"}} onClick={()=>setViewer(n.content)}/>}
-    </div>)}
+      {saveErr&&<div style={{marginBottom:6,padding:"7px 9px",background:"#fef2f2",border:"1px solid #fecaca",borderRadius:4,color:"#b91c1c",fontSize:11,lineHeight:1.5}}>{saveErr}
+        <div><button style={{marginTop:4,padding:"3px 10px",borderRadius:6,border:"1px solid #cbd5e1",background:"#fff",color:"#1e293b",fontSize:11,fontWeight:600,cursor:"pointer"}} onClick={()=>save(notesRef.current)}>다시 저장</button></div>
+      </div>}
+      <textarea style={{width:"100%",boxSizing:"border-box",border:"1px solid #e2e5ea",borderRadius:4,padding:6,fontSize:12,resize:"vertical",minHeight:50,outline:"none",fontFamily:"inherit"}} value={text} onChange={e=>setText(e.target.value)} onPaste={handlePaste} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();addText();}}} placeholder="텍스트 입력 후 Enter / 이미지 Ctrl+V"/>
+      <button style={{width:"100%",padding:"5px 0",borderRadius:4,border:"none",background:"#2563eb",color:"#fff",fontWeight:600,fontSize:11,cursor:"pointer",marginTop:4}} onClick={addText}>+ 메모 추가</button>
+    </div>
+    <div className="memo-list" style={{flex:1,minWidth:0,display:"flex",gap:6,overflowX:"auto",alignItems:"flex-start",paddingBottom:2}}>
+      {!notes.length&&<div style={{color:"#94a3b8",fontSize:11,alignSelf:"center"}}>메모가 없습니다 — 왼쪽 칸에 쓰고 Enter, 캡처는 Ctrl+V</div>}
+      {notes.map(n=><div key={n.id} style={{flex:"0 0 220px",maxHeight:150,overflowY:"auto",background:"#fff",border:"1px solid #e2e5ea",borderRadius:4,padding:8,position:"relative",boxSizing:"border-box"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:4}}>
+          <span style={{fontSize:10,color:"#999"}}>{n.time}</span>
+          <span style={{cursor:"pointer",color:"#dc2626",fontSize:10,fontWeight:700}} onClick={()=>del(n.id)}>✕</span>
+        </div>
+        {n.type==="text"&&<div style={{fontSize:12,whiteSpace:"pre-wrap",wordBreak:"break-all"}}>{n.content}</div>}
+        {n.type==="image"&&<img src={n.content} style={{width:"100%",borderRadius:3,cursor:"pointer"}} onClick={()=>setViewer(n.content)}/>}
+      </div>)}
+    </div>
     {/* 이미지 뷰어 */}
     {viewer&&<div style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.85)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:9999,cursor:"pointer"}} onClick={()=>setViewer(null)}>
       <img src={viewer} style={{maxWidth:"90vw",maxHeight:"90vh",borderRadius:8}}/>
@@ -9045,6 +9061,7 @@ function App(){
     <CaseRail items={allCases} curKey={MY+":"+currentId} onOpen={c=>caseOp(c.kind,"open",c.id)} onDel={c=>caseOp(c.kind,"del",c.id)} onNew={newCase} onAll={()=>setShowList(!showList)} allOn={showList} collapsed={leftCollapsed} setCollapsed={setLeftCollapsed}/>
     <div ref={centerRef} style={{flex:1,minWidth:0,padding:12,overflowY:"auto"}}>
     {/* 요약 띠 = 지금 건 + 저장 상태 + 되돌리기. 「💾 저장」은 1번 탭에서는 접수번호 칸 위(Step1), 다른 탭에서는 여기 */}
+    <RightMemo caseId={currentId} collapsed={rightCollapsed} setCollapsed={setRightCollapsed}/>
     <SummaryBar ov={ov} step={step} res={result}>
         {leftCollapsed&&<button style={{...S.btn,...BTN.p,fontSize:12}} onClick={newCase}>+ 새 평가서</button>}
         {leftCollapsed&&<button style={{...S.btn,...(showList?BTN.on:BTN.s),fontSize:12}} onClick={()=>setShowList(!showList)}>📂 저장된 건 ({allCases.length})</button>}
@@ -9113,7 +9130,6 @@ function App(){
       {step<2?<button style={{...S.btn,background:C.pri,color:"#fff"}} onClick={()=>setStep(step+1)}>다음 →</button>:<div/>}
     </div>
     </div>{/* 중앙 메인 끝 */}
-    <RightMemo caseId={currentId} collapsed={rightCollapsed} setCollapsed={setRightCollapsed}/>
   </div>);
 }
 
