@@ -32,6 +32,18 @@ const purposeTexts=await page.evaluate(async()=>{
 });
 for(const [i,category] of ['', '상속', '증여'].entries())assert.ok(purposeTexts[i].includes(category?'「상속세및증여세법」상'+category+'재산에대한일반거래(시가참고)목적의감정평가임.':'「상속세및증여세법」에의한일반거래(시가참고)목적의감정평가임.'),purposeTexts[i]);   // 빈칸 → 에 의한(2026-11-20)
 console.log('PASS template purpose wording retained with blank/inheritance/gift category');
+// 비주거용 건(2026-11-29) — 사례 용도 칸 비어도 건 전체 비주거용이면 자본수익률 시점수정 표 + 상업용 요인 표로, 버튼 잠금 없이 생성
+const nr=await page.evaluate(async()=>{const us=testInput.ov.units.map(u=>({...u,mainUseJeonyu:'점포'}));
+ const cases=testInput.cases.map(c=>({...c,useKind:'',aptName:'검증 상가',timeAdjDetail:''}));
+ const result=await ArapMultiHwpx.build({...testInput,cases,propType:'비주거용',ov:{...testInput.ov,kind:'근린생활시설',mainUseJeonyu:'점포',units:us}},multiHelpers,'full');
+ const entries=await multiHelpers.parseZip(result.bytes.buffer),txt=entries.filter(e=>/^Contents\/section\d+\.xml$/.test(e.name)).map(e=>{const d=new DOMParser().parseFromString(new TextDecoder().decode(e.data),'application/xml');return Array.from(d.getElementsByTagNameNS('*','t')).map(t=>t.textContent).join('');}).join('\n');
+ return {nr:result.model.nrUsed.length,res:result.model.resUsed.length,txt,left:txt.match(/\{\{[^}]*\}\}/g),bytes:btoa(Array.from(result.bytes,b=>String.fromCharCode(b)).join(''))};});
+assert.equal(nr.res,0,'주거 사례 없음');assert.ok(nr.nr>0,'비주거 사례');assert.equal(nr.left,null,'남은 토큰 없음');
+assert.ok(nr.txt.includes('가. 자본수익률('),'자본수익률 표가 「가.」');assert.ok(!nr.txt.includes('매매가격지수에 의한'),'매매가격지수 블록 빠짐');
+assert.ok(nr.txt.includes('개별요인 비교항목(상업용)'),'상업용 요인 표');assert.ok(!nr.txt.includes('개별요인 비교항목(주거용)'),'주거용 요인 표 빠짐');
+assert.ok(nr.txt.includes('본건은 상업용부동산으로서'));
+fs.writeFileSync(path.join(out,'multi-nonres-full.hwpx'),Buffer.from(nr.bytes,'base64'));
+console.log('PASS 비주거용 여러 호수 감정평가서(자본수익률·상업용 요인)');
 // 사례 「선택 안함」 호수 = 0원, 총액은 나머지 호수로(2026-11-27) — 실제 한글 파일 생성
 const nc=await page.evaluate(async()=>{const us=testInput.ov.units.map((u,i)=>i===1?{...u,appliedCaseId:'none',appliedSymbol:''}:u);
  const result=await ArapMultiHwpx.build({...testInput,ov:{...testInput.ov,units:us}},multiHelpers,'full');

@@ -8,6 +8,8 @@ const cleanPurps=v=>g.ArapBldrgst&&g.ArapBldrgst.cleanPurps?g.ArapBldrgst.cleanP
 // 주거·비주거 갈래(2026-11-16) — 화면 s3r86w8a.html useGroup과 같은 규칙
 const useGroup=v=>{const s=String(v||'').trim();if(!s)return null;if(/오피스텔|아파트|연립|다세대|다가구|단독|주택|빌라|맨션|주거/.test(s))return'주거';if(/근린|근생|상가|점포|사무|업무|판매|숙박|창고|공장|의료|교육|비주거/.test(s))return'비주거';return null;};
 const caseGroup=c=>useGroup(c&&c.useKind)||(/근생|근린생활|상가|점포/.test(String((c&&c.aptName)||'')+' '+String((c&&c.buildingName)||''))?'비주거':null);   // 용도 칸 비면 건물명 「(근생)」 등
+// 건 전체 갈래(2026-11-29): 사례 용도·호수 주용도로 못 가르면 건의 주거용/비주거용을 따름 — 화면 caseNr(c,propType)와 같은 규칙
+const caseGroupP=(c,propType)=>caseGroup(c)||(propType==='비주거용'?'비주거':'주거');
 function resolveCase(u,cases){
  const selected=cases.filter(c=>c.isSelected);
  if(u?.appliedCaseId==='none')return null;   // 「선택 안함」(2026-11-27) — 자동 배정 안 함
@@ -73,12 +75,12 @@ function model(input,h){
  '외부_비교치':ext==null?'':ext.toFixed(3),'내부_비교치':intF==null?'':intF.toFixed(3),'호별_비교치':ho==null?'':ho.toFixed(3),'기타_비교치':etc==null?'':etc.toFixed(3),'가형요_합계':factor==null?'':factor.toFixed(3),'개별요인_의견':fillEqualNote(u.factorNote,u),'적용_사례단가':c?fmt(num(c.unitPrice)):'','적용_사정보정':c?'1.000':'','적용_지역요인':c?'1.000':'','적용_가형요':factor==null?'':factor.toFixed(3),'적용_산출단가':fmt(raw==null?null:Math.round(raw)),'적용_결정단가':fmt(unit),'감정평가액':fmt(amount)}};});
  const total=rows.every(r=>r.ready)?rows.reduce((n,r)=>n+r.amount,0):null,used=[];rows.forEach(r=>{if(r.c&&!used.some(c=>c.id===r.c.id))used.push(r.c);});
  const name=g.ArapBldrgst?g.ArapBldrgst.buildingNameOnly(ov.buildingName):ov.buildingName||'',floors=text(ov.floors).split('/'),parts=text(ov.jibun).match(/^(.*?)([^\s]+(?:동|리|가))\s+(.+)$/);
- const resUsed=used.filter(c=>caseGroup(c)!=='비주거'),nrUsed=used.filter(c=>caseGroup(c)==='비주거');
+ const pt=input.propType,resUsed=used.filter(c=>caseGroupP(c,pt)!=='비주거'),nrUsed=used.filter(c=>caseGroupP(c,pt)==='비주거');
  const common={...(g.arapPurposeLaw?g.arapPurposeLaw.VALUES:{}),'자본수익률_유형':[...new Set(nrUsed.map(c=>nrValues(c,ov)['자본_유형']).filter(Boolean))].join(', ')||'집합 상가',...caseValues(resUsed[0]||used[0],g.ARAP_INDEX_DATA,h.parseTimeAdjDetail,ov),'의뢰인':ov.client||'','접수번호':ov.caseNoDisplay||ov.caseNo||'','건명':[ov.jibun,name,rows[0].values['동층호']+'호'+(rows.length>1?' 외 '+(rows.length-1)+'개호':'')].filter(Boolean).join(' '),'감정평가액':fmt(total),'감정평가액한글':total!=null?h.numberToKoreanMoney(total)+'원':'','소유자':ov.owner||'','제출처':ov.submitTo||'','평가목적':g.arapPurposeDoc?g.arapPurposeDoc(ov.purpose,ov.evalCategory,''):(ov.purpose||''),'평가구분':ov.evalCategory||'','기준시점':ov.baseDate||'','조사기간':ov.surveyDate||'','작성일자':ov.writeDate||'','감정평가사':ov.appraiserName||'','심사자':ov.reviewerName||'','세대':rows.length+'개호','세대_사정':rows.length+'개호','유형':ov.kind||ov.mainUseJeonyu||'','건물명':name,'소재지_동까지':parts?(parts[1]+parts[2]).trim():ov.jibun||'','소재지_시군구':parts?parts[1].trim():'','소재지_지번':parts?(parts[2]+' '+parts[3]):ov.jibun||'','규모':floors[0]?('지상 '+floors[0]+'층'+(floors[1]?' / 지하 '+floors[1]+'층':'')):'','주구조':cleanPurps(ov.structure),'주용도_표제부':cleanPurps(ov.mainUse),'사용승인일':ov.approvalDate||'','인근위치설명':ov.nearDesc||'','기준시점근거구':ov.baseDateBasis==='현장조사완료일인'?'대상물건의 가격조사를 완료한 날짜인':ov.baseDateBasis||'','사례선정이유':ov.caseSelectionReason||(used.length?'대상물건과의 위치·용도·규모 및 가격형성요인의 유사성을 고려하여 '+used.map(c=>'#'+c.symbol).join(', ')+([0,1,3,6,7,8].includes(parseInt(used[used.length-1].symbol,10)%10)||isNaN(parseInt(used[used.length-1].symbol,10))?'을':'를')+' 비교 거래사례로 선정하였음.':''),'사정보정치':used.length?'1.000':''};
  for(const key of ['위생','급배수','급탕','난방','냉방','승강기','소방','방송','비고'])common['설비_'+key]=ov['facility'+key]||'';
  // 1. 접수 · 대상물건 「의견서 문구」 박스 → 6. 그 밖의 사항 마.·바.… (arap_etc_items.js, 단일호수와 공용)
  const etc=g.ArapEtcItems?g.ArapEtcItems.texts(ov,''):[];etc.forEach((t,i)=>{common[etcTok(i)]=t;});
- return {ov,rows,shown:numbered,used,resUsed,nrUsed,total,common,etcCount:etc.length,images:ov.reportImages||[],toice:h.assembleToice(ov),roundNote:tM==='none'?'':(tD==='유효3자리'?`※ 호별 감정평가액은 유효숫자 세자리까지 ${tM==='round'?'반올림':'절사'}하여 결정하였음.`:`※ 호별 감정평가액은 ${tD} 단위에서 ${tM==='round'?'반올림':'절사'}하여 결정하였음.`),adjusted:rows.some(r=>r.area!==num(r.u.area))};
+ return {ov,propType:input.propType,rows,shown:numbered,used,resUsed,nrUsed,total,common,etcCount:etc.length,images:ov.reportImages||[],toice:h.assembleToice(ov),roundNote:tM==='none'?'':(tD==='유효3자리'?`※ 호별 감정평가액은 유효숫자 세자리까지 ${tM==='round'?'반올림':'절사'}하여 결정하였음.`:`※ 호별 감정평가액은 ${tD} 단위에서 ${tM==='round'?'반올림':'절사'}하여 결정하였음.`),adjusted:rows.some(r=>r.area!==num(r.u.area))};
 }
 const etcTok=i=>'그밖의사항_추가'+(i?'_'+(i+1):'');
 function render(entries,m,h,mode){
@@ -121,7 +123,7 @@ function render(entries,m,h,mode){
  else if(!hasRes){[resHead,resSrc,resTbl,resSent].forEach(n=>n&&n.remove());relabel(nrHead,'나. ','가. ');relabel(decide,'다. ','나. ');relabel(nrSent,'본건 중 상업용부동산은','본건은 상업용부동산으로서');}
  else relabel(resSent,'본건은 주거용부동산으로서','본건 중 주거용부동산은');
  // 6. 개별요인 비교항목: 주거 호수 → 주거용 표, 근생 등 비주거 호수 → 상업용 표(2026-11-16). 호수 갈래 = 전유부 주용도, 없으면 적용 사례 용도
- const rowGrp=m.rows.map(r=>useGroup(r.u.mainUseJeonyu)||caseGroup(r.c)||'주거'),facRes=rowGrp.includes('주거')||!rowGrp.length,facCom=rowGrp.includes('비주거');
+ const rowGrp=m.rows.map(r=>useGroup(r.u.mainUseJeonyu)||caseGroupP(r.c,m.propType)),facRes=rowGrp.includes('주거')||!rowGrp.length,facCom=rowGrp.includes('비주거');
  const facHead=k=>findP(v=>v.trim()==='- 개별요인 비교항목('+k+')');
  if(!facCom)[facHead('상업용'),top(tables[8]),top(tables[9])].forEach(n=>n&&n.remove());
  if(!facRes)[facHead('주거용'),top(tables[6]),top(tables[7])].forEach(n=>n&&n.remove());
