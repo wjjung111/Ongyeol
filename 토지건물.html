@@ -2069,9 +2069,11 @@ function jbStdKeys(j){
   if(ri<0)ri=jbPickRegion(regs,subjectSgg());
   var ui=J.useKey?uses.indexOf(J.useKey):-1;
   if(ui<0)ui=jbPickUse(uses,S['용도지역']);
+  var guess=ui<0;   // 표준지 용도지역을 못 읽음 → 공통 용도, 상태줄에 ⚠
   if(ui<0)ui=uses.indexOf(document.getElementById('jb_selUse').value);
-  return {reg:regs[ri]||'',use:uses[ui]||''};}
+  return {reg:regs[ri]||'',use:uses[ui]||'',guess:guess};}
 // 선택한 표준지마다 계산 — 자동조회 버튼·지역 표 클릭·용도 바꾸기(jbCompute 끝)와 표준지 줄 용도 고르기가 부른다
+function S0(j){return String((STDS[j]||{})['용도지역']||'').trim();}
 async function jbComputeStds(only){
   if(!stdJbOn()||!jbState.regs)return;
   var st=document.getElementById('jbStatus');
@@ -2087,7 +2089,7 @@ async function jbComputeStds(only){
       st.className='status';st.textContent='표준지 '+tag+' 시점수정 계산 중… '+jbRegLabel(K.reg)+' ('+K.use+')';
       var f=await roneCumulative(K.reg,K.use,g,e,function(ym){st.textContent='표준지 '+tag+' 월별 변동률 수집 중… ('+Math.floor(ym/100)+'.'+String(ym%100).padStart(2,'0')+')';});
       J.reg=jbRegLabel(K.reg);J.use=K.use;J.rate=((f-1)*100).toFixed(3);J.factor=f.toFixed(5);J.from=ymdShort(g);J.to=ymdShort(e);
-      done.push(tag+' '+J.factor+'('+K.use+')');
+      done.push(tag+' '+J.factor+'('+K.use+')'+(K.guess?' ⚠ 용도지역('+(S0(j)||'빈칸')+') 못 읽음 — 줄의 용도를 골라 주세요':''));
     }catch(err){console.error('표준지별 지가변동률',err);fail.push(tag);}
   }
   renderJbStd(true);calcGongsi();saveForm();
@@ -2484,11 +2486,13 @@ function jbPrepare(st,endYm){
   return jbPrepPromise.catch(function(e){jbState.tbl=null;throw e;}).finally(function(){jbPrepPromise=null;});
 }
 // 용도지역 문구(정식·약칭 모두) → 지가변동률 표의 용도 항목(주거·상업·공업·녹지·관리·농림·자연환경) 고르기
-function jbUseGroup(v){v=String(v||'');
+function jbUseGroup(v){v=String(v||'').replace(/\s/g,'');
+  // 줄임말(2026-11-30 — 「생관」을 못 읽어 공통 용도(녹지)로 계산되던 것): 생관·계관·보관 / 자녹·생녹·보녹 / 자보(자연환경보전)
+  if(/^생관/.test(v))return '생산관리';if(/^계관/.test(v))return '계획관리';if(/^보관/.test(v))return '보전관리';
+  if(/^[자생보]녹/.test(v))return '녹지';if(/^자보|자연환경/.test(v))return '자연환경';
   if(/상업/.test(v))return '상업';if(/공업/.test(v))return '공업';if(/녹지/.test(v))return '녹지';
   // 관리지역은 세분(계획·생산·보전)을 먼저 — 그냥 '관리'로 찾으면 목록 첫 '보전관리지역'이 잡혔다(2026-10-19 계획관리 사례 오조회)
-  // 약칭(계관·생관·보관)도 인정 — 「계관」이 안 맞아 화면에 골라 둔 용도(주거)로 계산됐다(2026-11-26 사용자 제보)
-  if(/계획관리|계관/.test(v))return '계획관리';if(/생산관리|생관/.test(v))return '생산관리';if(/보전관리|보관/.test(v))return '보전관리';
+  if(/계획관리/.test(v))return '계획관리';if(/생산관리/.test(v))return '생산관리';if(/보전관리/.test(v))return '보전관리';
   if(/관리/.test(v))return '관리(통합)';if(/농림/.test(v))return '농림';if(/자연환경/.test(v))return '자연환경';
   if(/주/.test(v))return '주거';return '';}
 function jbPickUse(uses,hint){var h=jbUseGroup(hint)||String(hint||'').replace(/지역$/,'');if(!h)return -1;
@@ -2516,7 +2520,7 @@ async function computeCaseTime(c,type,st,force){
   if((g.y*10000+g.mo*100+g.d)>(e.y*10000+e.mo*100+e.d)){delete c.timeMeta;var fe=new Error((type==='t'?'거래일자':'사례 기준시점')+'('+ymdShort(g)+')가 본건 기준시점('+ymdShort(e)+')보다 뒤입니다 — 시점수정 불가, 날짜를 확인하세요.');fe.future=true;throw fe;}
   var m0=c.timeMeta;
   // 저장된 값의 용도가 사례 용도지역과 다르면(옛 오조회 — 계획관리 사례가 보전관리로) 다시 계산
-  var ug=jbUseGroup(c.use),useOk=!m0||!ug||String(m0.use||'').indexOf(ug)>=0;
+  var ug=jbUseGroup(c.use),useOk=!m0||!ug||(String(m0.use||'').indexOf(ug)>=0&&!m0.useGuess);
   var regOk=!jbStaleReg(m0,c.loc);   // 옛 오조회(장안면 → 수원시 장안구)면 다시 계산
   if(staleSgg(c)){delete c.sgg;regOk=false;}   // 옛 시군구 오조회(화산리 → 강원 삼척시)도 다시
   if(staleRegSgg(c))regOk=false;   // 서울 중구 → 종로구로 잡혔던 옛 값
@@ -2535,12 +2539,13 @@ async function computeCaseTime(c,type,st,force){
     if(ri<0)ri=jbPickRegion(regs,subjectSgg());
     if(ri<0)ri=regs.indexOf(document.getElementById('jb_selRegion').value);
     if(ri<0)throw new Error('사례 소재지("'+(c.loc||'')+'")에 맞는 지역을 지가변동률 표에서 찾지 못했습니다.');
-    var ui=jbPickUse(uses,c.use);if(ui<0)ui=uses.indexOf(document.getElementById('jb_selUse').value);if(ui<0)ui=jbPickUse(uses,'주거');
+    var ui=jbPickUse(uses,c.use),guess=ui<0;   // 사례 용도지역을 못 읽으면 공통 용도로 — 화면에 ⚠로 알림(timeWarn)
+    if(ui<0)ui=uses.indexOf(document.getElementById('jb_selUse').value);if(ui<0)ui=jbPickUse(uses,'주거');
     if(ui<0)throw new Error('사례 용도지역("'+(c.use||'')+'")에 맞는 용도를 지가변동률 표에서 찾지 못했습니다.');
     var reg=regs[ri],use=uses[ui];
     if(st){st.className='status';st.textContent='시점수정 계산 중… '+jbRegLabel(reg)+' ('+use+')';}
     var f=await roneCumulative(reg,use,g,e,function(ym){if(st)st.textContent='월별 변동률 수집 중… ('+Math.floor(ym/100)+'.'+String(ym%100).padStart(2,'0')+')';});
-    c.timeMeta={reg:jbRegLabel(reg),use:use,from:ymdShort(g),to:ymdShort(e),factor:f.toFixed(5),pub:Math.min(jbCapYm(),e.y*100+e.mo)};
+    c.timeMeta={reg:jbRegLabel(reg),use:use,from:ymdShort(g),to:ymdShort(e),factor:f.toFixed(5),pub:Math.min(jbCapYm(),e.y*100+e.mo)};if(guess)c.timeMeta.useGuess=String(c.use||'');
     delete c.timeBusy;refreshTradeTime();
     return {meta:c.timeMeta,cached:false};
   }catch(err){delete c.timeBusy;c.timeErr=err.message;refreshTradeTime();throw err;}
@@ -2588,7 +2593,7 @@ function gaTimeNote(){
   var c=TRADES[GA.idx]||{},inp=document.getElementById('ga_time'),v=num(inp.value);
   if(c.timeBusy){el.textContent='⏳ 계산 중…';return;}
   var m=c.timeMeta,same=v&&m&&m.factor===v.toFixed(5);
-  el.textContent=v?(v.toFixed(5)+(same?' — '+timeMetaLabel(m):'')):(c.timeErr?('⚠ '+c.timeErr):'-');
+  el.textContent=v?(v.toFixed(5)+(same?' — '+timeMetaLabel(m)+timeWarn(m):'')):(c.timeErr?('⚠ '+c.timeErr):'-');
 }
 // 본건 시군구("서울특별시 중랑구") — 본건 토지 조회 결과(fullAddr) 또는 지가변동률 대상지역 칸
 function subjectSgg(){
@@ -2637,12 +2642,14 @@ function staleRegSgg(c){
 }
 // 각주용 문구: "서울특별시 중랑구 (26.01.31~26.04.14) (주거)"
 function timeMetaLabel(m){if(!m)return '';return m.reg+' ('+m.from+'~'+m.to+') ('+m.use+')';}
+// 화면 전용 경고(서류엔 안 나감) — 사례 용도지역을 못 읽어 공통 용도로 계산했을 때
+function timeWarn(m){return m&&m.useGuess!=null?'  ⚠ 사례 용도지역('+(m.useGuess||'빈칸')+')을 못 읽어 「'+m.use+'」 기준으로 계산 — 사례 표 용도지역 칸을 고치면 다시 계산':'';}
 function etcTimeMeta(){var c=etcCase();return (c&&c.timeMeta)||ETC.timeMeta||null;}   // ETC.timeMeta는 옛 저장 호환
 function etcTimeLabel(){return timeMetaLabel(etcTimeMeta());}
 // 거래사례 표 '시점수정치' 행 한 칸의 내용
 function tradeTimeText(c){
   if(c.timeBusy)return '⏳ 계산 중…';
-  if(c.timeMeta)return c.timeMeta.factor+' — '+timeMetaLabel(c.timeMeta);
+  if(c.timeMeta)return c.timeMeta.factor+' — '+timeMetaLabel(c.timeMeta)+(c.timeMeta.useGuess!=null?' ⚠':'');
   if(c.timeErr)return '⚠ '+c.timeErr;
   return '-';
 }
@@ -3655,7 +3662,7 @@ function etcBlkVals(b){
   Object.keys(auto).forEach(function(k){var over=hasV(OV[k]),at=etcFmt(k,auto[k]);
     ov[k]={val:over?OV[k]:at,mis:over&&etcFmt(k,num(OV[k]))!==at,title:over?('직접 입력값 (자동계산: '+(at||'-')+') — 비우면 자동계산으로 돌아갑니다'):'자동계산값 — 직접 고칠 수 있습니다'};});
   var autoD=d.ratio?d.ratio.toFixed(2):'',dec=m&&hasV(m.dec)?m.dec:autoD;
-  var tl=(d.time&&tm&&tm.factor===d.time.toFixed(5))?(' — '+timeMetaLabel(tm)):'';
+  var tl=(d.time&&tm&&tm.factor===d.time.toFixed(5))?(' — '+timeMetaLabel(tm)+timeWarn(tm)):'';
   return {f:f,ov:ov,dec:{val:dec,mis:m&&hasV(m.dec)&&num(m.dec)!==num(autoD)},
     t:{efSum:facProduct([1,2,3,4,5,6].map(function(q){return f['e_f'+q];}),stdDaegu(b.std)).toFixed(3),
        fnTime:(d.time?d.time.toFixed(5):'-')+tl+(r.c.timeBusy?' ⏳ 계산 중…':''),fnArea:(num(f.eArea)||1).toFixed(3),ratio2:d.ratio?d.ratio.toFixed(2):'-'},
@@ -3854,7 +3861,7 @@ function calcGongsi(){
   AUTO.ratio=o2>0?Math.floor(o1/o2*100+1e-9)/100:0;var ratio=ov('ratio',AUTO.ratio);   // 셋째 자리에서 절사 (결정기록 2026-09-09)
   etcPaint(OV,AUTO);
   // 자동계산된 값 그대로면 "1.00443 — 서울특별시 중랑구 (26.01.31~26.04.14) (주거)"처럼 근거를 같이 보여줌
-  var tm=etcTimeMeta(),tl=(et&&tm&&tm.factor===et.toFixed(5))?(' — '+timeMetaLabel(tm)):'';
+  var tm=etcTimeMeta(),tl=(et&&tm&&tm.factor===et.toFixed(5))?(' — '+timeMetaLabel(tm)+timeWarn(tm)):'';
   document.getElementById('fnTime').textContent=(et?et.toFixed(5):'-')+tl;
   document.getElementById('fnArea').textContent=ea.toFixed(3);   // 의견서(공시_지역요인)와 같은 셋째 자리 표기
   // 화면의 결정치 입력값을 현재 표준지에 저장
