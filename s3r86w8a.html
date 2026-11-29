@@ -8289,7 +8289,7 @@ function Step4({cases,setCases,propType,setPropType,pushUndo,ov,setOv,precs,uD,s
       triggerDownload(result.bytes,`4. 명세표_${ov.client||"의뢰인"}.xlsx`);
     }catch(e){console.error(e);alert("명세표 생성 실패: "+e.message);}finally{setDownloading(false);}
   };
-  // 📦 일괄 받기(2026-11-15) — 감정평가서(표지/괄감/의견서) + 명세표. 비주거용은 한글 템플릿이 없어 명세표만
+  // 📦 일괄 받기(2026-11-15) — 감정평가서(표지/괄감/의견서) + 요항표 + 명세표. 비주거용도 감정평가서 포함(2026-11-29, 엔진이 자본수익률 표·상업용 요인 표로 바꿈)
   // 여러 호수 요항표(2026-11-17) — 단일호수 요항표 엔진 그대로, 1. 건물의 구조 「… 중 제1층 제101호, 제2층 제201호…로서」,
   // 2. 이용상태는 호수 주용도(전유부)가 하나면 그 용도, 섞이면 「제1층 제101호는 근린생활시설로, 제3층 제301호, …는 다세대주택으로 이용 중임.」
   const doMultiYohang=async()=>{
@@ -8305,15 +8305,14 @@ function Step4({cases,setCases,propType,setPropType,pushUndo,ov,setOv,precs,uD,s
   };
   const doMultiAll=async()=>{
     const gap=()=>new Promise(r=>setTimeout(r,600));
-    if(propType==="주거용"){await doMultiHwpx("full");await gap();}
+    await doMultiHwpx("full");await gap();
     await doMultiYohang();await gap();
     await doMultiMyeongse();
   };
   const doMultiHwpx=async(mode)=>{
-    if(propType!=="주거용"){alert("이 한글 템플릿은 주거용입니다. 비주거용은 워드 의견서를 이용하세요.");return;}
     setDownloading(true);
     try{
-      const result=await ArapMultiHwpx.build({ov,cases,uD,uM,tD,tM},{applyR,getUV,parseTimeAdjDetail,numberToKoreanMoney,assembleToice,parseZip,createZipStored},mode);
+      const result=await ArapMultiHwpx.build({ov,cases,uD,uM,tD,tM,propType},{applyR,getUV,parseTimeAdjDetail,numberToKoreanMoney,assembleToice,parseZip,createZipStored},mode);
       triggerDownload(result.bytes,`${mode==="full"?"1. 감정평가서":"3. 의견서(산출근거)"}_${ov.client||"의뢰인"}.hwpx`);
     }catch(e){console.error(e);alert("한글파일 생성 실패: "+e.message);}finally{setDownloading(false);}
   };
@@ -8557,7 +8556,7 @@ function Step4({cases,setCases,propType,setPropType,pushUndo,ov,setOv,precs,uD,s
       <PreflightList items={arapPreflight(ov,cases,hasId,resRef.current.fT)} goStep={goStep}/>
       <div style={S.h3}>평가서 내려받기</div>
     <div style={{display:"flex",justifyContent:"flex-start",gap:8,marginBottom:0,alignItems:"center",flexWrap:"wrap"}}>
-      <button style={{...S.btn,background:saved?"#7c3aed":"#cbd5e1",color:"#fff",fontSize:14,fontWeight:700,padding:"9px 20px"}} disabled={!saved||downloading||propType!=="주거용"} onClick={()=>doMultiHwpx("full")}>표지/괄감/의견서</button>
+      <button style={{...S.btn,background:saved?"#7c3aed":"#cbd5e1",color:"#fff",fontSize:14,fontWeight:700,padding:"9px 20px"}} disabled={!saved||downloading} onClick={()=>doMultiHwpx("full")}>표지/괄감/의견서</button>
       <button style={{...S.btn,...(saved?BTN.s:BTN.off),fontSize:14,fontWeight:700,padding:"9px 20px"}} disabled={!saved||downloading} onClick={doMultiYohang} title="감정평가요항표(입지조건·건물상황) 한글파일(.hwpx) — 호수 전부를 한 장에">요항표</button>
       <button style={{...S.btn,background:saved?"#64748b":"#cbd5e1",color:"#fff",fontSize:13,padding:"9px 16px"}} disabled={!saved||downloading} onClick={doMultiMyeongse} title="시트 1개 · 가·나·다… 호수 블록이 아래로 이어지는 한 장 명세표">명세표(excel)</button>
       <button className="dl-all" style={{...S.btn,...(saved?BTN.p:BTN.off),fontSize:14,fontWeight:700,padding:"9px 20px"}} disabled={!saved||downloading} onClick={doMultiAll} title="감정평가서(표지/괄감/의견서)·요항표·명세표를 한 번에 차례로 받기">📦 일괄 받기</button>
