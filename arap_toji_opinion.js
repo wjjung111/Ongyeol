@@ -404,11 +404,18 @@ function opinionData(){
   var standards=STDS.map(function(S,i){var used=gs.rows.map(function(r,j){
       if(r.stdIdx!==i||r.out)return null;   // 감정평가 외 줄은 표준지를 쓰지 않는다
       return docNoOf(r.key!=null?r.key:j);}).filter(function(v,k,a){return v&&a.indexOf(v)===k;});   // 나눈 줄은 원 필지 번호, 묶음은 「일단지」, 구역은 줄임말(중복 제거)
-    return Object.assign(standardMap(S,i),{
+    var o=Object.assign(standardMap(S,i),{
     '필지_번호':used.join(', '),
     '그밖_결정보정치':fixed((gs.rows.find(function(r){return r.stdIdx===i;})||{}).etc,2),
     _selected:used.length>0
-  });});
+  });
+    // 표준지별 시점수정(토지건물.html stdTimeOf, 2026-11-29) — 표준지가 둘 이상이면 「3) 시점수정」 표 줄마다 그 표준지의 지역·용도·변동률
+    if(typeof stdJbOn==='function'&&stdJbOn()&&typeof stdTimeOf==='function'){
+      var J=(S&&S.jb)||{},tf=stdTimeOf(i);
+      o['공시시점_설명']=[J.reg||val('jb_region'),'('+date+'~'+docDot(val('base_gijun'))+')',J.use||val('jb_use')].filter(Boolean).join(' ');
+      o['공시시점_치']=fixed(tf,5);o['공시시점_률']=fixed((tf-1)*100,3)+'%';
+    }
+    return o;});
   // 거래사례 개별요인 표는 번호 칸이 {{필지_번호}} — 나눈 줄도 번호가 보여야 하므로 개별요인 표 번호(「1(하천 저촉)」)로 바꾼 사본을 쓴다
   var parcelsGa=gub?parcels.map(function(x){return Object.assign({},x,{'필지_번호':x['공시개별_번호']});}):parcels;
   // 표준지별 지대(토지건물.html stdDaegu) — 평가하는 필지가 쓰는 표준지들의 지대가 둘 이상이면 비교항목 표를 지대마다

@@ -277,6 +277,14 @@
   .gs-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;--sl:53.5%;}
   .gs-col{display:flex;flex-direction:column;gap:10px;min-width:0;}
   .gs-col>.card{margin-bottom:0;min-width:0;}
+  /* 2-1 카드 끌어 옮기기(2026-11-29) — 제목 왼쪽 ⠿를 끌어 두 칸 어디로든. 배치는 이 브라우저에 기억(gsLayout*) */
+  .gs-col{min-height:80px;}
+  .gs-grip{display:inline-block;cursor:grab;color:#94a3b8;font-size:14px;margin-right:6px;padding:0 3px;border-radius:3px;user-select:none;touch-action:none;vertical-align:middle;}
+  .gs-grip:hover{background:#e2e8f0;color:#1a2744;}
+  .gs-moving{opacity:.45;}
+  .gs-ph{height:0;border-top:3px solid #2563eb;border-radius:2px;margin:-5px 0;}
+  body.gs-dragging,body.gs-dragging *{cursor:grabbing !important;user-select:none;}
+  .gs-tools{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:-4px 0 6px;font-size:11px;color:#64748b;}
   @media(min-width:1280px){
     .gs-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);}
     .gs-grid.split{grid-template-columns:minmax(0,var(--sl)) 0 minmax(0,1fr);column-gap:5px;}   /* 가운데 ⋮ 손잡이로 좌우 너비 조절 */
@@ -704,6 +712,7 @@
       <div class="res"><span>공시지가기준법 시산가액</span><span class="n" id="resGongsi">-</span></div>
       <!-- 화면 배치(2026-11-03 2차): 왼쪽 = 계산 흐름(비교표준지→시점수정→개별요인→그 밖의 요인→시산가액, 위에서 아래로),
            오른쪽 = 사례 자료(거래사례·평가사례). 좁은 화면은 1열 -->
+      <div class="gs-tools"><span>카드 제목 왼쪽 <b>⠿</b>를 끌어 원하는 자리(왼쪽·오른쪽 칸)로 옮길 수 있어요</span><button type="button" class="btn gh sm" id="gsLayoutReset" onclick="gsLayoutReset()" title="카드 배치를 처음 모양으로">↺ 기본 배치</button></div>
       <div class="gs-grid" id="gongsi_layout">
         <div class="gs-col gs-main" id="gsMain">
           <div class="card gs-r1" id="gsStdCard">
@@ -733,7 +742,7 @@
               <div class="jb-rt-box" id="jbRegBox"><table><thead><tr id="jbRegHead"></tr></thead><tbody id="jbRegBody"></tbody></table></div>
             </div>
             <div class="status" id="jbStatus"></div>
-            <div class="tw" style="margin-top:8px">
+            <div class="tw" id="jbOneWrap" style="margin-top:8px">
               <table>
                 <thead><tr><th>기간</th><th>대상지역</th><th>용도지역</th><th>지가변동률(%)</th><th>시점수정치</th></tr></thead>
                 <tbody><tr>
@@ -745,6 +754,8 @@
                 </tr></tbody>
               </table>
             </div>
+            <!-- 표준지별 시점수정(2026-11-29) — 선택한 표준지가 둘 이상이면 위 한 줄 대신 표준지마다 한 줄(그 표준지 용도지역의 지가변동률). renderJbStd -->
+            <div id="jbStdWrap" style="display:none;margin-top:8px"></div>
           </div>
           <div class="card gs-r1" id="gsFacCard">
             <h2>개별요인비교 (본건/표준지)</h2>
@@ -2031,6 +2042,84 @@ function calcSijeom(){
   if(!isNaN(r))document.getElementById('jb_factor').value=(1+r/100).toFixed(5);
   saveForm();calcGongsi();
 }
+// ── 표준지별 시점수정 (2026-11-29, 사용자 「표준지별 지가변동률 당연히」) ──
+// 선택한 표준지가 둘 이상이면(stdMulti) 표준지마다 그 표준지 용도지역(·시군구)의 지가변동률로 시점수정한다.
+// 값 = STDS[j].jb {reg:대상지역 표시, regKey:지가변동률 표 지역, use:용도, rate:%, factor:시점수정치} — 표준지와 함께 건별 저장.
+// 칸이 비면 위 한 줄(jb_factor) 값을 씀 → 이 기능 전 저장건은 「자동조회」를 다시 누르기 전까지 종전 값 그대로.
+// 지역: 표준지 조회 때 받은 시군구(S.sgg)로 찾고, 없으면 지역 표에서 고른 지역(공통). 용도: 표준지 용도지역 → 지가변동률 표 용도.
+function stdJbOn(){return stdMulti();}
+function stdJb(j){var S=STDS[j];if(!S)return {};if(!S.jb||typeof S.jb!=='object')S.jb={};return S.jb;}
+function stdTimeOf(j){var base=num(document.getElementById('jb_factor').value)||1;
+  if(!stdJbOn())return base;var f=num((STDS[j]&&STDS[j].jb||{}).factor);return f||base;}
+function jbStdSet(j,k,v){var J=stdJb(j);J[k]=v;
+  if(k==='rate'){var r=parseFloat(String(v).replace(/[^\d.\-]/g,''));J.factor=isNaN(r)?'':(1+r/100).toFixed(5);
+    var fe=document.querySelector('#jbStdWrap input[data-j="'+j+'"][data-k="factor"]');if(fe&&fe!==document.activeElement)fe.value=J.factor;}
+  if(k==='factor'){var fv=num(v);J.rate=fv?((fv-1)*100).toFixed(3):'';
+    var re=document.querySelector('#jbStdWrap input[data-j="'+j+'"][data-k="rate"]');if(re&&re!==document.activeElement)re.value=J.rate;}
+  calcGongsi();saveForm();}
+// 그 표준지에 쓸 지가변동률 표 지역·용도 (jbState 준비 뒤)
+function jbStdKeys(j){
+  var S=STDS[j]||{},J=stdJb(j),regs=jbState.regs||[],uses=jbState.uses||[];
+  var ri=J.regKey?regs.indexOf(J.regKey):-1;
+  if(ri<0&&S.sgg)ri=jbPickRegion(regs,S.sgg+' '+(S['소재지']||''));
+  if(ri<0)ri=regs.indexOf(document.getElementById('jb_selRegion').value);
+  if(ri<0)ri=jbPickRegion(regs,subjectSgg());
+  var ui=J.useKey?uses.indexOf(J.useKey):-1;
+  if(ui<0)ui=jbPickUse(uses,S['용도지역']);
+  if(ui<0)ui=uses.indexOf(document.getElementById('jb_selUse').value);
+  return {reg:regs[ri]||'',use:uses[ui]||''};}
+// 선택한 표준지마다 계산 — 자동조회 버튼·지역 표 클릭·용도 바꾸기(jbCompute 끝)와 표준지 줄 용도 고르기가 부른다
+async function jbComputeStds(only){
+  if(!stdJbOn()||!jbState.regs)return;
+  var st=document.getElementById('jbStatus');
+  var g=parseYmd(document.getElementById('base_gongsi').value),e=parseYmd(document.getElementById('base_gijun').value);
+  if(!g||!e)return;
+  var done=[],fail=[];
+  for(var q=0;q<STDS.length;q++){var j=q;
+    if(only!=null&&j!==only)continue;
+    if(STDS[j].off||!(stdAct().indexOf(j)>=0))continue;
+    var K=jbStdKeys(j),J=stdJb(j),tag=String.fromCharCode(65+j);
+    if(!K.reg||!K.use){fail.push(tag);continue;}
+    try{
+      st.className='status';st.textContent='표준지 '+tag+' 시점수정 계산 중… '+jbRegLabel(K.reg)+' ('+K.use+')';
+      var f=await roneCumulative(K.reg,K.use,g,e,function(ym){st.textContent='표준지 '+tag+' 월별 변동률 수집 중… ('+Math.floor(ym/100)+'.'+String(ym%100).padStart(2,'0')+')';});
+      J.reg=jbRegLabel(K.reg);J.use=K.use;J.rate=((f-1)*100).toFixed(3);J.factor=f.toFixed(5);J.from=ymdShort(g);J.to=ymdShort(e);
+      done.push(tag+' '+J.factor+'('+K.use+')');
+    }catch(err){console.error('표준지별 지가변동률',err);fail.push(tag);}
+  }
+  renderJbStd(true);calcGongsi();saveForm();
+  st.className=fail.length?'status err':'status';
+  st.textContent=(done.length?'✅ 표준지별 시점수정 '+done.join(' · '):'')+(fail.length?(done.length?' / ':'')+'⚠ 표준지 '+fail.join('·')+' 계산 못 함 — 칸에 직접 넣어 주세요':'');
+}
+function renderJbStd(force){
+  var w=document.getElementById('jbStdWrap'),one=document.getElementById('jbOneWrap');if(!w)return;
+  var on=stdJbOn();w.style.display=on?'':'none';if(one)one.style.display=on?'none':'';
+  var uw=document.getElementById('jb_useWrap');if(uw&&jbState.uses)uw.style.display=on?'none':'inline-flex';   // 표준지별이면 용도는 줄마다
+  if(!on){w.innerHTML='';w.dataset.sig='';return;}
+  var act=stdAct(),uses=jbState.uses||[];
+  var per=document.getElementById('jb_period').value,bR=document.getElementById('jb_region').value,bU=document.getElementById('jb_use').value,bF=document.getElementById('jb_factor').value;
+  var sig=JSON.stringify([act,uses.length,per,bR,bU,bF,document.getElementById('jb_rate').value,act.map(function(j){var S=STDS[j]||{};return [S['소재지'],S['지번'],S['용도지역'],S.jb||{}];})]);
+  var h=function(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');};
+  if(!force&&(w.dataset.sig===sig||w.contains(document.activeElement)))return;   // 바뀐 게 없거나 입력 중이면 그대로(커서·한글 조합 유지)
+  w.dataset.sig=sig;
+  var t='<div class="hint" style="margin-bottom:4px">표준지가 둘 이상 — 표준지마다 그 용도지역의 지가변동률로 시점수정합니다. 「📈 지가변동률 자동조회」를 누르면 표준지마다 계산(칸은 직접 고칠 수 있음)</div>'
+    +'<table id="jbStdTbl"><thead><tr><th>표준지</th><th>기간</th><th>대상지역</th><th>용도지역</th><th>지가변동률(%)</th><th>시점수정치</th></tr></thead><tbody>';
+  act.forEach(function(j){var S=STDS[j]||{},J=stdJb(j),tag=String.fromCharCode(65+j);
+    var useCell=uses.length
+      ?'<select data-j="'+j+'" aria-label="표준지 '+tag+' 지가변동률 용도" style="width:100%;min-width:110px;font:inherit;font-size:12px" onchange="jbStdUse('+j+',this.value)">'
+        +(J.use&&uses.indexOf(J.use)<0?'<option selected>'+h(J.use)+'</option>':'')
+        +uses.map(function(u){var sel=(J.use?J.use===u:jbPickUse(uses,S['용도지역'])===uses.indexOf(u));return '<option'+(sel?' selected':'')+'>'+h(u)+'</option>';}).join('')+'</select>'
+      :'<input data-j="'+j+'" data-k="use" value="'+h(J.use||'')+'" placeholder="'+h(S['용도지역']||bU)+'" oninput="jbStdSet('+j+',\'use\',this.value)">';
+    t+='<tr><td style="white-space:nowrap" title="'+h((S['소재지']||'')+' '+(S['지번']||'')+' · '+(S['용도지역']||''))+'"><b>'+tag+'</b> <span class="hint">'+h(S['용도지역']||'')+'</span></td>'
+      +'<td style="white-space:nowrap">'+h(per)+'</td>'
+      +'<td><input data-j="'+j+'" data-k="reg" value="'+h(J.reg||'')+'" placeholder="'+h(bR)+'" oninput="jbStdSet('+j+',\'reg\',this.value)"></td>'
+      +'<td>'+useCell+'</td>'
+      +'<td><input data-j="'+j+'" data-k="rate" value="'+h(J.rate||'')+'" placeholder="'+h(document.getElementById('jb_rate').value)+'" oninput="jbStdSet('+j+',\'rate\',this.value)"></td>'
+      +'<td><input data-j="'+j+'" data-k="factor" value="'+h(J.factor||'')+'" placeholder="'+h(bF||'1.00000')+'" title="비우면 '+h(bF||'1')+'(지가변동률 한 줄 값)" oninput="jbStdSet('+j+',\'factor\',this.value)"></td></tr>';});
+  w.innerHTML=t+'</tbody></table>';
+}
+// 표준지 줄에서 용도 고르기 → 그 표준지만 다시 계산
+function jbStdUse(j,v){var J=stdJb(j);J.useKey=v;J.use=v;saveForm();jbComputeStds(j);}
 
 function bindQuery(btnId,queryId,statusId,onDone){
   document.getElementById(btnId).onclick=function(){
@@ -2063,8 +2152,10 @@ function landFromQuery(v,out){
   return i;
 }
 bindQuery('btnStd','stdQuery','stdStatus',function(v){
-  fillOrPush(STDS,STD_COLS,{소재지:v.소재지,지번:v.지번,면적:v.면적,지목:v.지목,용도지역:v.용도지역,
+  var si=fillOrPush(STDS,STD_COLS,{소재지:v.소재지,지번:v.지번,면적:v.면적,지목:v.지목,용도지역:v.용도지역,
     형상:v.형상,공시지가:v.공시지가,이용상황:v.이용상황,도로교통:v.도로교통,지세:v.지세});
+  if(v.시군구)STDS[si].sgg=v.시군구;   // 표준지별 시점수정 지역(2026-11-29)
+  if(STDS[si].jb)STDS[si].jb={};      // 다른 표준지로 바뀌었으면 시점수정도 다시
   renderStds();renderLands();
   if(!document.getElementById('jb_region').value)document.getElementById('jb_region').value=v.시군구||'';
   if(!document.getElementById('jb_use').value){var u=v.용도지역||'';document.getElementById('jb_use').value=/주거|전주|일주/.test(u)?'주거지역':/상업/.test(u)?'상업지역':/공업/.test(u)?'공업지역':/녹지/.test(u)?'녹지지역':'';}
@@ -2345,6 +2436,7 @@ async function jbCompute(){
     document.getElementById('jb_factor').value=factor.toFixed(5);
     st.className='status';st.textContent='✅ 완료 · 시점수정치 '+factor.toFixed(5)+jbCapNote(e);
     saveForm();calcGongsi();autoEtcTime();
+    if(stdJbOn())await jbComputeStds();   // 표준지가 둘 이상이면 표준지마다(그 용도지역)
   }catch(err){console.error('지가변동률',err);st.className='status err';st.textContent='실패: '+err.message;}
 }
 // 작성일자를 고치면 공표 한도가 달라질 수 있다 → 이미 계산해 둔 표준지 시점수정·그 밖의 요인·거래사례비교법 시점수정을 새 한도로 다시.
@@ -3456,7 +3548,7 @@ function etcPairCalc(r,j,f,noOv){
   var et=num(f.eTime)||num(r&&r.c&&r.c.timeMeta&&r.c.timeMeta.factor),ea=num(f.eArea)||1,saj1=num(f.eSaj1)||1;
   var fac=[1,2,3,4,5,6].map(function(q){return hasV(f['e_f'+q])?f['e_f'+q]:'1.00';}),ef=facProduct(fac,stdDaegu(j));   // 그 표준지 지대의 조건만 곱함
   var ind=ov('ind',ef),o1=ov('out1',su*saj1*et*ea*ind);
-  var stf2=ov('stdTime',num(document.getElementById('jb_factor').value)||1),sp=ov('std',num(S['공시지가']));
+  var stf2=ov('stdTime',stdTimeOf(j)),sp=ov('std',num(S['공시지가']));
   var saj2=num(f.eSaj2)||1,ea2=num(f.eArea2)||1,ind2=num(f.eInd2)||1,o2=ov('out2',sp*stf2*saj2*ea2*ind2);
   var ratio=ov('ratio',o2>0?Math.floor(o1/o2*100+1e-9)/100:0);
   return {stdIdx:j,source:su,sajeong:saj1,time:et,area:ea,individual:ind,out1:o1,price:sp,stdTime:stf2,stdSajeong:saj2,stdArea:ea2,stdIndividual:ind2,out2:o2,ratio:ratio,factors:fac,opinion:f.e_opinion||''};
@@ -3726,6 +3818,7 @@ function etcPanelCols(){var d=stdDaegu(etcStdIdx()),sl=facSlots(d);
 function etcPanelFac(){return facProduct([1,2,3,4,5,6].map(function(q){return document.getElementById('e_f'+q).value;}),stdDaegu(etcStdIdx()));}
 function calcGongsi(){
   etcModeSync();
+  try{renderJbStd();}catch(e){console.error('표준지별 시점수정 표',e);}
   renderGaebyeol();
   etcPanelCols();var ef=etcPanelFac();
   document.getElementById('efSum').textContent=ef.toFixed(3);   // 아래 개별요인비교치 박스의 '계' — 항상 자동값(기준)
@@ -3742,7 +3835,7 @@ function calcGongsi(){
   var saj1=num(document.getElementById('eSaj1').value)||1;
   AUTO.ind=ef;var ind=ov('ind',ef);
   AUTO.out1=su*saj1*et*ea*ind;var o1=ov('out1',AUTO.out1);
-  var stf=num(document.getElementById('jb_factor').value)||1;   // 시산가액 패널은 항상 지가변동률 칸(jb_factor) 값을 씀
+  var stf=stdTimeOf(sj);   // 그 밖의 요인 패널 = 그 표준지의 시점수정치(표준지 하나면 지가변동률 칸 jb_factor, 2026-11-29 표준지별)
   AUTO.stdTime=stf;var stf2=ov('stdTime',stf);                     // 이 표 안에서만 직접 수정값 반영
   var sp=num(S['공시지가']);AUTO.std=sp;sp=ov('std',sp);
   var saj2=num(document.getElementById('eSaj2').value)||1,ea2=num(document.getElementById('eArea2').value)||1,ind2=num(document.getElementById('eInd2').value)||1;
@@ -3774,7 +3867,7 @@ function calcGongsi(){
   var zm=zoneMode(),rep=grpRep(),GRP_MARK='\u0001GRP\u0001',grpSize=0,grpTot=0,grpGongbu=0,grpPut=false;
   // 묶음을 용도지역별로 나눴으면 구역마다 한 줄(표준지·개별요인·그 밖의 요인·결정단가 각각) — 첫 묶음 필지 자리에 그린다
   var zoneRowsHtml=function(){var hz='';GZONES.forEach(function(Z,k){
-    var key='z'+k,j=landStdOf(Z),Sj=STDS[j]||{},size=zoneEvalArea(k);   // 지분이면 구역 면적 × 지분
+    var key='z'+k,j=landStdOf(Z),Sj=STDS[j]||{},size=zoneEvalArea(k),stf=stdTimeOf(j);   // 지분이면 구역 면적 × 지분 · 시점수정은 그 표준지 것
     var er=etcRefOf(Z),own=etcOwn(Z);
     var price=num(Sj['공시지가']),gfp=facProduct(landFactors(Z),stdDaegu(j)),etc=own?etcPairResult(er,j).decide:etcOf(j);
     var calc=price*stf*1*gfp*etc;if(!firstSet)firstCalcG=calc;
@@ -3790,7 +3883,7 @@ function calcGongsi(){
        areaCell(size,0)+'<td class="calc-c">'+(tot?won(tot):'-')+'</td></tr>';});return hz;};
   // docRows: 필지 줄은 key = 필지 번호(LANDS 순서와 같은 자리), 구역 줄은 key = 'z0'…(이때 묶음 필지 줄은 없다)
   LANDS.forEach(function(L,i){
-    var j=landStdOf(L),Sj=STDS[j]||{},inG=group&&grpIn(L);
+    var j=landStdOf(L),Sj=STDS[j]||{},inG=group&&grpIn(L),stf=stdTimeOf(j);   // 시점수정 = 이 필지 표준지의 지가변동률(2026-11-29)
     var size=landArea(L),gongbu=isSub(L)?0:num(L['면적']);   // 사정면적이 있으면 그 면적으로 평가 · 나눈 줄은 공부면적 없음(원 필지에 한 번만)
     sumGongbu+=gongbu;
     if(zm&&inG){evalGongbu+=gongbu;if(!grpPut){grpPut=true;h+=zoneRowsHtml();}return;}   // 묶음 필지는 구역 줄이 대신 평가
@@ -3823,7 +3916,7 @@ function calcGongsi(){
   if(group&&!zm){
     var L0=LANDS[rep]||{},g0=docRows.find(function(r){return r.key===rep;})||{};
     h=h.replace(GRP_MARK,'<tr><td style="white-space:nowrap" title="'+groupWord()+' — 필지 '+grpIdx().length+'개를 한 덩어리로 평가">'+groupWord()+'</td>'+stdPickCell(rep,true)+
-       '<td>'+(g0.price?won(g0.price):'-')+'</td><td>'+stf.toFixed(5)+'</td><td>1.000</td>'+
+       '<td>'+(g0.price?won(g0.price):'-')+'</td><td>'+stdTimeOf(g0.stdIdx||0).toFixed(5)+'</td><td>1.000</td>'+
        '<td>'+(g0.individual||0).toFixed(3)+'</td>'+etcPickCell(rep,g0.etc)+
        '<td class="calc-c">'+(g0.calculated?won(g0.calculated):'-')+'</td>'+
        applyCell(L0.apply,applyAuto(g0.calculated||0),'setGroupApply(\'\',this.value);calcGongsi();saveForm();')+
@@ -5893,6 +5986,48 @@ function dragX(handle,onMove,onEnd){
     handle.addEventListener('pointermove',mv);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',up);
   });
 }
+// ── 2-1 카드 자유 배치(2026-11-29, 사용자 「표준지 박스·시산가액 박스를 편하게 자유롭게 배치」) ──
+// 각 카드 제목 왼쪽 ⠿를 끌어 왼쪽(gsMain)·오른쪽(gsSide) 칸 어디로든 옮긴다(포인터 이벤트). 배치 = {gsMain:[카드 id…], gsSide:[…]}를
+// 이 브라우저에 기억(localStorage 새 키 GS_LAYOUT_KEY — 건과 무관, 화면 모양만). 「↺ 기본 배치」 = 처음 순서로.
+var GS_LAYOUT_KEY='tojigeonmul-gs-layout',GS_COLS=['gsMain','gsSide'],GS_DEFAULT=null;
+function gsCards(col){return Array.prototype.filter.call(document.getElementById(col).children,function(c){return c.classList&&c.classList.contains('card')&&c.id;});}
+function gsLayoutNow(){var o={};GS_COLS.forEach(function(c){o[c]=gsCards(c).map(function(x){return x.id;});});return o;}
+function gsLayoutApply(o){if(!o)return;GS_COLS.forEach(function(c){var col=document.getElementById(c);
+  (o[c]||[]).forEach(function(id){var el=document.getElementById(id);if(el&&el.classList.contains('card')&&el.closest('#gongsi_layout'))col.appendChild(el);});});}
+function gsLayoutSave(){lsSet(GS_LAYOUT_KEY,JSON.stringify(gsLayoutNow()));}
+// 카드 id를 칸(col)의 beforeId 카드 앞으로(없으면 맨 아래) — 끌기·테스트 공용
+function gsLayoutMove(id,col,beforeId){var el=document.getElementById(id),c=document.getElementById(col);if(!el||!c)return;
+  var b=beforeId&&document.getElementById(beforeId);if(b&&b.parentNode===c&&b!==el)c.insertBefore(el,b);else c.appendChild(el);gsLayoutSave();}
+function gsLayoutReset(){if(GS_DEFAULT)gsLayoutApply(GS_DEFAULT);lsSet(GS_LAYOUT_KEY,null);}
+function initGsLayout(){
+  if(!document.getElementById('gsMain'))return;
+  GS_DEFAULT=gsLayoutNow();
+  try{var sv=JSON.parse(lsGet(GS_LAYOUT_KEY)||'null');if(sv)gsLayoutApply(sv);}catch(e){console.error('2-1 배치 불러오기',e);}
+  GS_COLS.forEach(function(c){gsCards(c).forEach(function(card){
+    var h=card.querySelector('h2');if(!h||h.querySelector('.gs-grip'))return;
+    var g=document.createElement('span');g.className='gs-grip';g.textContent='⠿';g.title='끌어서 카드 옮기기 — 왼쪽·오른쪽 칸 어디로든';g.setAttribute('aria-label',(h.textContent||'').trim()+' 카드 옮기기');
+    h.insertBefore(g,h.firstChild);gsGripDrag(g,card);});});
+}
+function gsGripDrag(g,card){
+  g.addEventListener('pointerdown',function(ev){
+    if(ev.button!==0)return;ev.preventDefault();
+    var ph=document.createElement('div');ph.className='gs-ph';var tgt=null;
+    try{g.setPointerCapture(ev.pointerId);}catch(_){}
+    card.classList.add('gs-moving');document.body.classList.add('gs-dragging');
+    function where(x,y){   // 포인터가 가리키는 칸과 그 칸에서 끼울 자리(가운데보다 위인 첫 카드 앞)
+      var best=null;GS_COLS.forEach(function(c){var r=document.getElementById(c).getBoundingClientRect();
+        var dx=x<r.left?r.left-x:x>r.right?x-r.right:0;if(!best||dx<best.dx)best={c:c,dx:dx};});
+      var col=best.c,before=null;
+      gsCards(col).some(function(k){if(k===card)return false;var r=k.getBoundingClientRect();if(y<r.top+r.height/2){before=k;return true;}return false;});
+      return {col:col,before:before};}
+    function mv(e){tgt=where(e.clientX,e.clientY);var c=document.getElementById(tgt.col);
+      if(tgt.before)c.insertBefore(ph,tgt.before);else c.appendChild(ph);}
+    function up(){g.removeEventListener('pointermove',mv);g.removeEventListener('pointerup',up);g.removeEventListener('pointercancel',up);
+      card.classList.remove('gs-moving');document.body.classList.remove('gs-dragging');
+      if(ph.parentNode){ph.parentNode.insertBefore(card,ph);ph.remove();gsLayoutSave();}}
+    g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up);
+  });
+}
 function initSplits(){
   var els=document.querySelectorAll('.lr,.cols2,.cols5050,.gs-grid');   // gs-grid(2-1 공시지가기준법)는 옛 2단(.lr) 저장값을 이어 쓴다
   Array.prototype.forEach.call(els,function(el){
@@ -5995,7 +6130,7 @@ document.getElementById('btnHwpx').onclick=function(){showTab('doc');};   // 사
   if(el&&id==='ov_writeDay')el.addEventListener('focus',function(){jbLastCap=jbCapYm();});
   if(el&&(id==='base_gijun'||id==='ov_writeDay'))el.addEventListener('input',function(){markFutureCases();});});
 initMemo();
-initSplits();initMemoResize();
+initSplits();initMemoResize();initGsLayout();
 renderBldCalc();   // 켤 때 건물 원가법도 함께 계산 — 건물 탭을 열지 않고 문서를 뽑아도 건물가액이 들어가도록
 calcGongsi();
 renderCheonggu();   // 청구서 탭 초기화(감정평가액·여비 자동채움·미리보기)
