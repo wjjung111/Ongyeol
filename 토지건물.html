@@ -384,6 +384,23 @@
   /* 탁상가 줄 (집합건물 상단 노란 줄과 같은 자리·모양) */
   .deskbar{position:sticky;top:52px;z-index:5;display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:6px 12px;margin-bottom:8px;font-size:12px;}
   .deskbar[hidden]{display:none;}
+  /* 필지별 탁상가격 (2026-11-29) — 접수개요 탁상가격 칸 아래, 필지가 둘 이상일 때만 */
+  .desk-pc{margin-top:8px;padding:8px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;font-size:12px;}
+  .desk-pc[hidden]{display:none;}
+  .desk-pc .desk-hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+  .desk-pc .desk-r{padding:4px 0;border-top:1px solid #fde68a;}
+  .desk-pc .desk-t{display:flex;gap:6px;align-items:baseline;min-width:0;}
+  .desk-pc .desk-t b{flex-shrink:0;min-width:22px;color:#0f2547;}
+  .desk-pc .desk-t span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#334155;}
+  .desk-pc .desk-v{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 0 28px;}
+  .desk-pc .desk-sum .desk-t span{color:#0f2547;}
+  .desk-pc input{width:130px;box-sizing:border-box;border:1px solid #e2e5ea;border-radius:3px;padding:3px 6px;font-size:12px;font-family:inherit;text-align:right;background:#fff;}
+  .desk-pc .desk-u,.desk-pc .desk-d{font-size:11px;color:#64748b;white-space:nowrap;}
+  .desk-pc .desk-d{margin-left:auto;flex-shrink:0;font-style:normal;font-weight:600;color:#0f2547;}
+  .desk-pc .desk-d:not(:empty)::before{content:'평가액 대비 ';font-weight:400;color:#94a3b8;}
+  .desk-pc .desk-sum{border-top:1px solid #f59e0b;font-weight:700;}
+  .desk-pc .desk-warn{color:#b91c1c;font-weight:600;}
+  .sd-desk-li{font-size:11px;color:#cbd5e1;line-height:1.5;word-break:keep-all;}
   .deskbar .r{margin-left:auto;}
   /* 하단 ← 이전 / 다음 → (집합건물과 동일) */
   .stepnav{display:flex;justify-content:space-between;margin-top:12px;}
@@ -507,6 +524,7 @@
     <h3>감정평가액</h3><div class="v money" id="sd_total" style="font-size:16px">-</div>
     <h3>탁상가격</h3><div class="v money" id="sd_desk">-</div>
     <div class="v sm" id="sd_deskDiff" style="color:#fbbf24;font-size:11px;word-break:keep-all"></div>
+    <div id="sd_deskList"></div>
     <hr>
     <button id="btnHwpx">📄 감정평가서 다운로드</button>
   </div>
@@ -582,6 +600,8 @@
           <span class="fld"><label>공시기준일</label><input type="text" id="base_gongsi" data-date value="2026.01.01" placeholder="2026.01.01"></span>
           <span class="fld"><label>탁상가격</label><input type="text" id="ov_deskPrice" placeholder="4,625,000,000"></span>
         </div>
+        <!-- 필지별 탁상가격(2026-11-29) — 필지가 둘 이상이면 필지마다(+건물) 넣고 합계가 위 탁상가격 칸으로. renderDeskParcels -->
+        <div class="desk-pc" id="deskParcels" hidden></div>
       </div>
       </div>
 
@@ -3624,15 +3644,19 @@ function landGaop(L){L=L||{};if(L.gaop!=null)return L.gaop;var g=document.getEle
 function gaopRow(i,span){
   return '<tr><td colspan="'+(span||8)+'" style="text-align:left"><input value="'+esc(landGaop(rowObj(i)))+'" placeholder="본건은 거래사례와 비교하여 …" aria-label="'+rowNo(i)+'번 필지 거래사례 비교의견" style="text-align:left" oninput="'+rowRef(i)+'.gaop=this.value;saveForm();"></td></tr>';
 }
-// 개별요인비교 표 「비교표준지」 칸 — 표준지가 둘 이상이면 여기서도 고른다(대상물건 개요 「적용 표준지」와 같은 값)
+// 개별요인비교 표·시산가액 표(2026-11-29) 「비교표준지」 칸 — 표준지가 둘 이상이면 여기서도 고른다(대상물건 개요 「적용 표준지」와 같은 값)
 function stdPickCell(i,group){
   var L=rowObj(i)||{},cur=landStdOf(L),tag=String.fromCharCode(65+cur);
   if(!stdMulti())return '<td>'+tag+'</td>';
-  return '<td class="jud-c"><select class="std-pick" title="이 필지와 비교할 표준지" onchange="setLandStd('+rowArg(i)+','+(group?1:0)+',+this.value)">'
+  return '<td class="jud-c"><select class="std-pick" data-std="1" title="이 필지와 비교할 표준지" onchange="setLandStd('+rowArg(i)+','+(group?1:0)+',+this.value)">'
     +stdOptions(cur)+'</select></td>';
 }
 function setLandStd(i,group,v){
-  if(group)grpIdx().forEach(function(q){LANDS[q].stdIdx=v;});else if(rowObj(i))rowObj(i).stdIdx=v;
+  // 바꾼 표준지에 사례 표 「선정」으로 짝지어 둔 그 밖의 요인 사례(STDS[v].etcCid)가 있으면 이 필지도 그 사례로 —
+  // 본건 필지 → 고른 표준지 → 그 표준지의 그 밖의 요인이 한 줄에서 이어지게(2026-11-29). 짝이 없으면 쓰던 사례 그대로(사례 × 새 표준지 쌍)
+  var ec=(STDS[v]||{}).etcCid,ecOk=!!etcRefById(ec);
+  var setOne=function(L){if(!L)return;L.stdIdx=v;if(ecOk&&L.etcPick)L.etcPick=ec;};
+  if(group)grpIdx().forEach(function(q){setOne(LANDS[q]);});else setOne(rowObj(i));
   renderLands();calcGongsi();saveForm();if(MAPV)mapRestyle();
 }
 // 본건/표준지 개별요인 표 — 표준지별로 표를 나누고, 열은 그 표준지 지대의 조건만(임야지대 = 접근·자연·행정·기타)
@@ -3716,7 +3740,7 @@ function calcGongsi(){
     var tot=apply*size;
     sumTotal+=tot;sumSize+=size;if(!firstSet){firstApply=apply;firstSet=true;}
     docRows.push({key:key,zone:k,stdIdx:j,price:price,time:stf,area:1,factors:landFactors(Z).slice(),individual:gfp,etc:etc,etcKey:er?er.type+er.idx:'',etcOwn:own,calculated:calc,apply:apply,size:size,gongbu:0,total:tot});
-    hz+='<tr>'+zoneHeadCell(key)+'<td>'+String.fromCharCode(65+j)+'</td>'+
+    hz+='<tr>'+zoneHeadCell(key)+stdPickCell(key,false)+
        '<td>'+(price?won(price):'-')+'</td><td>'+stf.toFixed(5)+'</td><td>1.000</td>'+
        '<td>'+gfp.toFixed(3)+'</td>'+etcPickCell(key,etc)+
        '<td class="calc-c">'+(calc?won(calc):'-')+'</td>'+
@@ -3746,7 +3770,7 @@ function calcGongsi(){
     sumTotal+=tot;sumSize+=size;if(!firstSet){firstApply=apply;firstSet=true;}
     docRows.push({key:i,stdIdx:j,price:price,time:stf,area:1,factors:landFactors(L).slice(),individual:gfp,etc:etc,etcKey:er?er.type+er.idx:'',etcOwn:own,calculated:calc,apply:apply,size:size,gongbu:gongbu,total:tot});
     if(inG){grpSize+=size;grpTot+=tot;grpGongbu+=gongbu;if(!grpPut){grpPut=true;h+=GRP_MARK;}return;}   // 묶음 필지는 한 줄로(아래)
-    h+='<tr><td>'+landNo(i)+'</td><td>'+String.fromCharCode(65+j)+'</td>'+
+    h+='<tr><td>'+landNo(i)+'</td>'+stdPickCell(i,false)+
        '<td>'+(price?won(price):'-')+'</td><td>'+stf.toFixed(5)+'</td><td>1.000</td>'+
        '<td>'+gfp.toFixed(3)+'</td>'+etcPickCell(i,etc)+
        '<td class="calc-c">'+(calc?won(calc):'-')+'</td>'+
@@ -3756,7 +3780,7 @@ function calcGongsi(){
   // 묶기 — 묶음 필지를 한 줄로: 개별요인·결정단가 한 세트, 면적은 묶은 면적(첫 묶음 필지 자리에)
   if(group&&!zm){
     var L0=LANDS[rep]||{},g0=docRows.find(function(r){return r.key===rep;})||{};
-    h=h.replace(GRP_MARK,'<tr><td style="white-space:nowrap" title="'+groupWord()+' — 필지 '+grpIdx().length+'개를 한 덩어리로 평가">'+groupWord()+'</td><td>'+String.fromCharCode(65+(g0.stdIdx||0))+'</td>'+
+    h=h.replace(GRP_MARK,'<tr><td style="white-space:nowrap" title="'+groupWord()+' — 필지 '+grpIdx().length+'개를 한 덩어리로 평가">'+groupWord()+'</td>'+stdPickCell(rep,true)+
        '<td>'+(g0.price?won(g0.price):'-')+'</td><td>'+stf.toFixed(5)+'</td><td>1.000</td>'+
        '<td>'+(g0.individual||0).toFixed(3)+'</td>'+etcPickCell(rep,g0.etc)+
        '<td class="calc-c">'+(g0.calculated?won(g0.calculated):'-')+'</td>'+
@@ -4344,6 +4368,73 @@ function sd(){
   if(db){db.hidden=!desk;
     document.getElementById('db_desk').textContent=desk?won(desk)+'원':'-';
     document.getElementById('db_diff').innerHTML=(desk&&total)?('감정평가액: <b>'+won(total)+'원</b> · 탁상가 대비 <b>'+sign+pct.toFixed(2)+'%</b>'):'';}
+  renderDeskParcels();
+}
+
+// ── 필지별 탁상가격 (2026-11-29, 사용자 「토건도 여러 필지면 건별로 탁상금액」) ──
+// 필지가 둘 이상이면 접수개요 탁상가격 칸 아래에 필지마다 칸(+ 토지건물 평가면 건물 한 줄). 값은 필지 객체 L._desk(건별 저장,
+// 필지를 옮기거나 지워도 같이 다님) · 건물은 DESK_BLD. 칸에 넣으면 합계가 위 탁상가격(ov_deskPrice)으로 — 그 칸도 자유 수정이고,
+// 합계와 다르면 「⚠ 위 칸과 다름」만 표시. 필지별 탁상단가 = 탁상가격 ÷ 평가면적, 평가액 대비 = 그 필지 토지가액(결정 단가 기준).
+// 용도지역별로 나눈(구역) 건은 필지별 토지가액이 없어 대비 칸 「-」.
+var DESK_BLD='';
+function deskOn(){return !BLD_ONLY&&landParcelCount()>1;}
+function deskParcelIdx(){var out=[];LANDS.forEach(function(L,i){if(!isSub(L))out.push(i);});return out;}
+function deskBldOn(){return !LAND_ONLY&&!BLD_ONLY;}
+function deskAny(){return deskParcelIdx().some(function(i){return hasV(LANDS[i]._desk);})||(deskBldOn()&&hasV(DESK_BLD));}
+function deskSum(){var s=0;deskParcelIdx().forEach(function(i){s+=num(LANDS[i]._desk);});if(deskBldOn())s+=num(DESK_BLD);return s;}
+function deskFmt(v){var d=String(v==null?'':v).replace(/[^\d]/g,'');return d?Number(d).toLocaleString('ko-KR'):'';}
+// 그 필지의 평가 면적·토지가액 — 나눈 줄(구분평가) 포함, 평가외 제외. 구역으로 나눴으면 필지별 값이 없어 면적만
+function deskParcelEval(i){
+  var rows=((window.GONGSI_RESULT||{}).rows)||[],a=0,t=0,hit=false;
+  rows.forEach(function(r){if(typeof r.key!=='number'||r.out||landParentIdx(r.key)!==i)return;hit=true;var d=landDecided(r);a+=num(d.size);t+=num(d.total);});
+  return {area:hit?roundArea(a):landArea(LANDS[i]),total:hit?t:0};}
+function deskCmp(ev,desk){if(!(ev>0&&desk>0))return '-';var p=(ev/desk-1)*100;return (p>=0?'+':'−')+Math.abs(p).toFixed(2)+'%';}
+function deskSig(){return [LAND_ONLY,BLD_ONLY,deskParcelIdx().map(function(i){var L=LANDS[i];return landNo(i)+'|'+(L['소재지']||'')+'|'+(L['지번']||'');}).join(';')].join('#');}
+function deskReset(){var b=document.getElementById('deskParcels');if(b)b.dataset.sig='';}
+// 필지 칸 입력 — 콤마 자동, 합계를 위 탁상가격 칸으로
+function deskIn(el,i){
+  var v=deskFmt(el.value);if(el.value!==v)el.value=v;
+  if(i<0)DESK_BLD=v;else if(LANDS[i])LANDS[i]._desk=v;
+  deskSyncTotal();sd();saveForm();}
+function deskSyncTotal(){var ov=document.getElementById('ov_deskPrice');if(!ov||!deskAny())return;
+  var t=deskFmt(deskSum());if(ov.value!==t)ov.value=t;}
+function renderDeskParcels(){
+  var box=document.getElementById('deskParcels'),lst=document.getElementById('sd_deskList');if(!box)return;
+  if(!deskOn()){box.hidden=true;box.innerHTML='';box.dataset.sig='';if(lst)lst.innerHTML='';return;}
+  box.hidden=false;
+  var sig=deskSig(),idx=deskParcelIdx(),bo=deskBldOn(),h=function(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;');};
+  if(box.dataset.sig!==sig&&!box.contains(document.activeElement)){
+    var had=box.dataset.sig;box.dataset.sig=sig;
+    if(had)deskSyncTotal();   // 필지를 지우거나 평가대상(토지만)을 바꾸면 합계도 다시 — 건을 막 연 때(had 빈칸)는 저장된 값 그대로
+    var t='<div class="desk-hd"><b>필지별 탁상가격</b><span class="hint">넣으면 합계가 위 탁상가격 칸으로</span></div>';
+    var row=function(no,ad,i,val,lab){return '<div class="desk-r"><div class="desk-t"><b>'+no+'</b><span title="'+esc(ad)+'">'+(h(ad)||'<span class="hint">(소재지 없음)</span>')+'</span>'
+      +'<em class="desk-d" data-i="'+i+'" title="감정평가액 대비 = 감정평가액 ÷ 탁상가격 − 1"></em></div>'
+      +'<div class="desk-v"><input class="desk-in" data-i="'+i+'" inputmode="numeric" placeholder="원" value="'+esc(val||'')+'" aria-label="'+lab+' 탁상가격" oninput="deskIn(this,'+i+')">'
+      +'<span class="desk-u" data-i="'+i+'" title="탁상단가 = 탁상가격 ÷ 평가면적"></span></div></div>';};
+    idx.forEach(function(i){var L=LANDS[i];t+=row(landNo(i),((L['소재지']||'')+' '+(L['지번']||'')).trim(),i,L._desk,landNo(i)+'번 필지');});
+    if(bo)t+=row('건물','건물 전체',-1,DESK_BLD,'건물');
+    t+='<div class="desk-r desk-sum"><div class="desk-t"><b>합계</b><span id="deskSumC">-</span><em class="desk-d" id="deskSumD" title="감정평가액 대비"></em></div></div>'
+      +'<div class="hint" id="deskWarn" style="margin-top:4px"></div>';
+    box.innerHTML=t;
+  }
+  // 계산 칸만 새로(입력 중 커서 유지)
+  var side=[];
+  idx.forEach(function(i){var d=num(LANDS[i]._desk),E=deskParcelEval(i);
+    var u=box.querySelector('.desk-u[data-i="'+i+'"]'),c=box.querySelector('.desk-d[data-i="'+i+'"]');
+    if(u)u.textContent=(d&&E.area)?won(d/E.area)+'원/㎡':'';
+    if(c)c.textContent=d?deskCmp(E.total,d):'';
+    if(d)side.push(landNo(i)+' · '+won(d)+(E.area?' ('+won(d/E.area)+'/㎡)':'')+(E.total?' '+deskCmp(E.total,d):''));});
+  if(bo){var bd=num(DESK_BLD),B=window.BLD_RESULT||{},ba=num(B.size),bt=num(B.total);
+    var u=box.querySelector('.desk-u[data-i="-1"]'),c=box.querySelector('.desk-d[data-i="-1"]');
+    if(u)u.textContent=(bd&&ba)?won(bd/ba)+'원/㎡':'';if(c)c.textContent=bd?deskCmp(bt,bd):'';
+    if(bd)side.push('건물 · '+won(bd)+(bt?' '+deskCmp(bt,bd):''));}
+  var sum=deskSum(),total=(window.LAND_FINAL||0)+(bo?((window.BLD_RESULT&&window.BLD_RESULT.total)||0):0);
+  var sc=document.getElementById('deskSumC');if(sc)sc.textContent=sum?won(sum)+'원':'-';
+  var sdd=document.getElementById('deskSumD');if(sdd)sdd.textContent=sum?deskCmp(total,sum):'';
+  var w=document.getElementById('deskWarn'),ov=num(document.getElementById('ov_deskPrice').value);
+  if(w){var bad=deskAny()&&ov!==sum;w.className=bad?'desk-warn':'hint';
+    w.textContent=bad?'⚠ 위 탁상가격 칸('+(ov?won(ov):'빈칸')+')이 필지별 합계와 다릅니다 — 필지 칸을 하나 고치면 합계로 맞춰집니다':'';}
+  if(lst)lst.innerHTML=side.map(function(x){return '<div class="sd-desk-li">'+h(x)+'</div>';}).join('');
 }
 
 // 왼쪽 「토지 정보」 — 본건 토지 표 순서(나눈 줄 제외) · 주소지 / 개공 / 도로조건 · 용도지역 · 지목 (2026-11-19 사용자 요청)
@@ -5122,6 +5213,7 @@ function collect(){
   o.bldOnly=BLD_ONLY;     // 평가대상: 건물만(true)
   o.SAJ_MODE={land:SAJ_MODE.land,bld:SAJ_MODE.bld};o.GROUP_AREA=GROUP_AREA;o.ILDANJI=ILDANJI;o.GZONES=GZONES;o.ZONE_WHY=ZONE_WHY;o.GROUP_SHARE=GROUP_SHARE;
   o.LAND_WT=LAND_WT;
+  o.DESK_BLD=DESK_BLD;   // 필지별 탁상가격의 건물 줄(필지 값은 LANDS[i]._desk)
   return o;
 }
 var saveTimer=null;
@@ -5356,6 +5448,7 @@ function applyForm(o){
   GZONES=Array.isArray(o.GZONES)?o.GZONES:[];ZONE_WHY=o.ZONE_WHY!=null?String(o.ZONE_WHY):'';
   GROUP_SHARE=o.GROUP_SHARE!=null?String(o.GROUP_SHARE):'';
   LAND_WT=(o.LAND_WT&&typeof o.LAND_WT==='object')?{on:!!o.LAND_WT.on,a:o.LAND_WT.a!=null?String(o.LAND_WT.a):'',units:o.LAND_WT.units||{},t1:o.LAND_WT.t1||'',t2:o.LAND_WT.t2||''}:{on:false,a:'',units:{}};   // 없던 옛 건 = 끔(공시지가기준법)
+  DESK_BLD=o.DESK_BLD!=null?String(o.DESK_BLD):'';deskReset();
   LANDS=(o.LANDS&&o.LANDS.length)?o.LANDS:[{}];
   STDS=(o.STDS&&o.STDS.length)?o.STDS:[{}];
   renderStds();renderLands();
@@ -5481,7 +5574,7 @@ function clearForm(){
   OV_IDS.forEach(function(id){var el=document.getElementById(id);if(!el)return;el.value=(el.tagName==='SELECT'?el.options[0].value:'');});
   BT_IDS.forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});
   if(window.ArapTojiDocuments&&ArapTojiDocuments.regHint)ArapTojiDocuments.regHint();
-  SAJ_MODE={land:'direct',bld:'direct'};GROUP_AREA='';ILDANJI=false;ILDANJI_PREV_MODE=null;GZONES=[];ZONE_WHY='';GROUP_SHARE='';LAND_WT={on:false,a:'',units:{}};
+  SAJ_MODE={land:'direct',bld:'direct'};GROUP_AREA='';ILDANJI=false;ILDANJI_PREV_MODE=null;GZONES=[];ZONE_WHY='';GROUP_SHARE='';LAND_WT={on:false,a:'',units:{}};DESK_BLD='';deskReset();
   LANDS=[{}];STDS=[{}];renderStds();renderLands();
   document.getElementById('bldBody').innerHTML='';addBldRow({});addBldRow({});applyBldSajMode();
   ['period','region','use','rate','factor'].forEach(function(k){document.getElementById('jb_'+k).value='';});
