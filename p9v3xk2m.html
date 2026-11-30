@@ -196,8 +196,8 @@
   <!-- ── ① 본건 (거리 기준점) ── -->
   <section class="sec" style="--c:#dc2626">
     <div class="sec-h"><span class="sec-n">①</span>본건 <small>안 넣어도 됩니다 — 넣으면 사례마다 본건에서의 직선거리가 함께 나옵니다</small></div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-      <input class="box" id="baseLoc" style="flex:1 1 200px;min-width:0" placeholder="예) 서울특별시 광진구 자양동 600-1" oninput="saveAll()" onchange="baseChanged()">
+    <div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap">
+      <textarea class="box" id="baseLoc" rows="1" style="flex:1 1 200px;min-width:0;min-height:30px;height:30px;resize:vertical;line-height:1.5;overflow:auto" placeholder="예) 서울특별시 광진구 자양동 600-1 · 여러 필지면 엑셀 주소 칸 복사→붙여넣기 · 칸 크기는 오른쪽 아래 모서리를 끌어 조절" onpaste="pasteBase(event)" oninput="saveAll()" onchange="baseChanged()" onkeydown="if(event.key==='Enter'){event.preventDefault();baseChanged();}"></textarea>
       <button class="btn pri" onclick="baseChanged()">지도에 표시</button>
     </div>
     <!-- 일단지 관련지번: 본건 주소의 건축물대장 「지번 관련 주소」(부속지번)를 받아 본건 필지와 함께 그린다 -->
@@ -947,6 +947,21 @@ async function loadRel(force){
             done:msg==='ok'||msg==='none'};   // 옛 프록시·오류면 다음에 열 때 다시 묻는다
   saveAll();renderRel();renderPick();redraw(false);
 }
+// 본건이 여러 필지 — 엑셀 주소 칸 여러 개를 본건 칸에 붙이면 첫 주소 = 본건, 나머지 = 관련지번(「+ 지번」으로 넣은 것과 같음, src 직접)
+function pasteBase(e){
+  var t=(e.clipboardData||window.clipboardData).getData('text');
+  if(!/[\n\t]/.test(String(t||'').trim()))return;
+  e.preventDefault();
+  var list=sheetLocs(t);if(!list.length)return;
+  var seen={};list=list.filter(function(l){if(seen[l])return false;seen[l]=1;return true;});
+  var b=list[0],bp=addrPrefix(b);
+  document.getElementById('baseLoc').value=b;
+  DATA.rel={base:b,prefix:bp,msg:'',list:list.slice(1).map(function(l){
+    var pre=addrPrefix(l),rest=pre?l.slice(l.indexOf(pre)+pre.length).trim():l;
+    var dong=(pre&&pre!==bp)?pre.split(/\s+/).pop()+' ':'';
+    return {jibun:dong+rest,loc:l,show:true,src:'직접'};})};
+  saveAll();baseChanged();
+}
 function relToggle(k,on){var r=relCur();if(!r||!r.list[k])return;r.list[k].show=!!on;saveAll();renderRel();renderPick();redraw(false);}
 function relDel(k){var r=relCur();if(!r||!r.list[k])return;r.list.splice(k,1);saveAll();renderRel();renderPick();redraw(false);}
 function relAdd(el){
@@ -989,7 +1004,7 @@ var lastBaseLogged='';
 // ── 본건 토지 표 ── 본건 + 켜 둔 관련지번이 열. 값은 DATA.baseInfo[소재지]에 두고(직접 고친 값 우선) 빈칸만 토지특성으로 채운다.
 var BASE_COLS=[['지목','jimok',''],['면적(㎡)','area','num'],['용도지역','use',''],['이용상황','cond',''],['도로교통','road',''],
   ['형상','shape',''],['지세','slope',''],['공시지가(원/㎡)','gongsi','num',1],['기준연도','gongsiYear',''],['비고','memo','wide']];
-var baseBusy={};
+var baseTried={},baseBusy={};
 function baseParcels(){
   var b=baseVal();if(!b)return [];
   return [{loc:b,name:'본건 '+dongJibun(b)}].concat(relOn().map(function(p){return {loc:p.loc,name:p.jibun};}));
@@ -1013,8 +1028,8 @@ function renderBase(){
 }
 function editBase(i,k,v){var p=baseParcels()[i];if(!p)return;baseInfoOf(p.loc)[k]=v;saveAll();}
 async function fillBase(loc){
-  var o=baseInfoOf(loc);if(o._done||baseBusy[loc])return;
-  baseBusy[loc]=1;
+  var o=baseInfoOf(loc);if(o._done||baseBusy[loc]||baseTried[loc])return;
+  baseBusy[loc]=1;baseTried[loc]=1;   // 못 찾은 주소도 이번 화면에선 다시 묻지 않음(안 그러면 다시 그리기↔조회가 끝없이 돌아 화면이 멈춤)
   try{
     var g=await ArapMap.geocode(stripOe(loc),VKEY);
     if(g&&/^\d{19}$/.test(g.pnu||'')){
