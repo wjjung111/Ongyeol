@@ -11,7 +11,10 @@ const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGH
 try{
   const page=await browser.newPage();
   page.on('pageerror',e=>console.error('pageerror',e.message));
-  await page.route(/unpkg\.com|dapi\.kakao|openstreetmap|xdworld|vworld|workers\.dev/,r=>r.abort());
+  await page.route(/unpkg\.com|dapi\.kakao|openstreetmap|xdworld|ipwho/,r=>r.abort());
+  const json=o=>({contentType:'application/json',body:JSON.stringify(o)});
+  await page.route(/api\.vworld\.kr/,r=>r.fulfill(json({response:{status:'NOT_FOUND',result:{items:[],featureCollection:{features:[]}}}})));
+  await page.route(/workers\.dev/,r=>r.fulfill(json({response:{header:{resultCode:'00'},body:{items:''}}})));
   await page.goto(base+'/p9v3xk2m.html');
   await page.evaluate(()=>{localStorage.clear();localStorage.setItem('arap-user-name','테스트');});await page.reload();
   const paste=(sel,text)=>page.$eval(sel,(el,t)=>{el.focus();const dt=new DataTransfer();dt.setData('text/plain',t);
@@ -33,6 +36,16 @@ try{
   assert.deepEqual(await page.evaluate(()=>DATA.std.map(r=>r.loc)),['명륜2가 4','명륜2가 5-1']);
   // 4. 한 줄 붙여넣기는 가로채지 않음
   assert.equal(await paste('#addLoc','여의도동 15-22'),false);
+  // 5. 본건 칸에 여러 주소 → 첫 주소 = 본건, 나머지 = 관련지번(직접)
+  assert.equal(await paste('#baseLoc',clip),true);
+  assert.equal(await page.$eval('#baseLoc',x=>x.value),'서울특별시 종로구 동숭동 1-33');
+  const rel=await page.evaluate(()=>DATA.rel.list.map(p=>p.jibun+'|'+p.src));
+  assert.deepEqual(rel,['명륜4가 85-10|직접','명륜2가 21-11|직접','명륜2가 21-12|직접','명륜2가 24-1|직접','명륜2가 27-5|직접','명륜2가 33-2|직접','명륜4가 85-7|직접']);
+  assert.equal(await page.evaluate(()=>baseParcels().length),8);
+  // 6. 본건 칸 = 크기 조절되는 글상자, Enter는 줄바꿈 대신 지도에 표시
+  assert.equal(await page.$eval('#baseLoc',x=>x.tagName+'|'+getComputedStyle(x).resize),'TEXTAREA|vertical');
+  await page.focus('#baseLoc');await page.keyboard.press('End');await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#baseLoc',x=>x.value.includes('\n')),false);
   console.log('map_case_paste_locs OK');
 }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
