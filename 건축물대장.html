@@ -47,6 +47,7 @@
 <body>
 <script>window.ARAP_NAME_ICON='🏢';window.ARAP_NAME_SUB='건축물대장 간편조회';</script><script src="arap_name.js"></script><!-- 접속코드 없이 사용자 이름만 최초 1회 입력 (이름 없으면 화면 안 열림) -->
 <script src="arap_addr.js"></script><!-- 도로명주소(갯벌로 72)도 지번·PNU로 찾기 -->
+<script src="arap_bldfetch.js"></script><!-- 건축물대장 프록시 호출: 일시 장애 자동 재시도·동시 호출 제한·한도 초과 안내 -->
 <script>window.ARAP_VISIT_PAGE='건축물대장';</script><script src="arap_visit.js"></script><!-- 접속·조회 기록 → 관리자 「건축물대장」 탭 -->
 <header class="ttop">
   <span class="tb-title"><span class="tb-ico">🏢</span>건축물대장 조회</span>
@@ -220,14 +221,17 @@ function tryManual(u){
   });});
   return mq;
 }
+// 프록시(건축물대장)는 arap_bldfetch.js — 일시 장애 자동 재시도·한도 초과 안내. JSONP·수동 붙여넣기로 넘기지 않는다
+// (예전엔 한 번 실패하면 이 화면이 닫힐 때까지 모든 조회가 수동 붙여넣기 창으로 넘어감, 2026-11-30)
+// V-World: fetch → JSONP → 수동. 수동 붙여넣기는 그 호출에만(다음 호출은 다시 자동으로)
 function callApi(u){
+  if(u.indexOf(PROXY_BASE)===0&&window.ArapBldFetch)return window.ArapBldFetch.json(u);
   var h=hostOf(u),m=netModes[h]||'auto';
-  if(m==='fetch')return tryFetch(u);
-  if(m==='jsonp')return tryJsonp(u);
-  if(m==='manual')return tryManual(u);
+  if(m==='fetch')return tryFetch(u).catch(function(){return tryJsonp(u);});
+  if(m==='jsonp')return tryJsonp(u).catch(function(){return tryJsonp(u);});
   return tryFetch(u).then(function(d){netModes[h]='fetch';return d;})
     .catch(function(){return tryJsonp(u).then(function(d){netModes[h]='jsonp';return d;})
-      .catch(function(){netModes[h]='manual';return tryManual(u);});});
+      .catch(function(){return tryManual(u);});});
 }
 
 // ── 유틸 ──
@@ -282,6 +286,7 @@ async function vworldSearch(q,category){
         +'&type=address&category='+category+'&format=json&errorformat=json&key='+getKey();
   var sd=await callApi(su);
   var rp=sd&&sd.response;
+  if(rp&&rp.status==='ERROR'){await new Promise(function(r){setTimeout(r,800);});sd=await callApi(su);rp=sd&&sd.response;} // V-World 일시 오류면 한 번 더
   if(!rp||rp.status!=='OK'||!rp.result||!rp.result.items||!rp.result.items.length)
     throw new Error('주소를 찾지 못했습니다: '+q+(rp&&rp.error?(' ('+rp.error.text+')'):''));
   return rp.result.items;
