@@ -229,9 +229,9 @@
       <div class="sub-h">✍️ 거래사례 직접 입력</div>
       <!-- 소재지만 넣어 추가 — 토지특성(브이월드)·건축물대장(프록시)에서 채울 수 있는 칸은 자동으로 채운다 -->
       <div class="addloc">
-        <input class="box" id="addLoc" placeholder="예) 여의도동 15-22 (쉼표·줄바꿈으로 여러 건)" onkeydown="if(event.key==='Enter'){event.preventDefault();addByLoc();}">
+        <input class="box" id="addLoc" placeholder="예) 여의도동 15-22 · 엑셀 주소 칸 복사→붙여넣기" onpaste="pasteLocs(event,addByLoc)" onkeydown="if(event.key==='Enter'){event.preventDefault();addByLoc();}">
         <button class="btn pri" onclick="addByLoc()">추가</button>
-        <span class="pst" id="msgAuto">용도지역·지목·토지면적·개별공시지가·건물면적·사용승인일은 자동으로 채웁니다. 일단지면 관련지번까지 한 사례로(소재지 「… 외」, 토지면적 합계). 거래금액·거래일자는 직접 넣거나 KAIS로 붙여 주세요.</span>
+        <span class="pst" id="msgAuto"><b>엑셀 주소 칸 여러 개를 드래그 복사 → 이 칸에 Ctrl+V 하면 바로 한꺼번에 추가</b>(머리글·소계·면적 칸 섞여도 주소만). 용도지역·지목·토지면적·개별공시지가·건물면적·사용승인일은 자동으로 채웁니다. 일단지면 관련지번까지 한 사례로(소재지 「… 외」, 토지면적 합계). 거래금액·거래일자는 직접 넣거나 KAIS로 붙여 주세요.</span>
       </div>
     </div>
 
@@ -268,7 +268,7 @@
   <section class="sec" style="--c:#2563eb">
     <div class="sec-h"><span class="sec-n">③</span>표준지 <small>토지·토지건물 평가 때 비교표준지</small></div>
     <div class="addloc">
-      <input class="box" id="addStd" placeholder="예) 여의도동 17-26 (쉼표·줄바꿈으로 여러 건)" onkeydown="if(event.key==='Enter'){event.preventDefault();addStd();}">
+      <input class="box" id="addStd" placeholder="예) 여의도동 17-26 · 엑셀 주소 칸 복사→붙여넣기" onpaste="pasteLocs(event,addStd)" onkeydown="if(event.key==='Enter'){event.preventDefault();addStd();}">
       <button class="btn pri" onclick="addStd()">추가</button>
       <span class="pst" id="msgStd">지번을 넣으면 먼저 <b>표준지인지 확인</b>합니다. 표준지면 표준지공시지가·용도지역·지목·면적·이용상황·도로교통·형상·지세를 채우고, 표준지가 아니면 아무것도 채우지 않습니다.</span>
     </div>
@@ -677,6 +677,34 @@ function splitLocs(txt){
     out.push(t.replace(/번지$/,''));
   });
   return out;
+}
+// 엑셀·구글시트에서 주소 칸 여러 개를 드래그 복사 → 한 줄 입력칸에 붙이면 줄바꿈이 사라져 한 덩어리가 되므로 붙여넣기를 가로챈다.
+// 시트 복사 = 줄마다 한 행, 칸 사이 탭, 칸 안 줄바꿈은 "…" 따옴표로 감쌈. 행마다 주소처럼 생긴 칸(끝이 지번)만 골라 바로 추가.
+function sheetRows(txt){
+  var rows=[],row=[],cell='',q=false,t=String(txt||'').replace(/\r\n?/g,'\n');
+  for(var i=0;i<t.length;i++){var ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=ch;}
+    else if(ch==='"'&&cell==='')q=true;
+    else if(ch==='\t'){row.push(cell);cell='';}
+    else if(ch==='\n'){row.push(cell);rows.push(row);row=[];cell='';}
+    else cell+=ch;}
+  if(cell!==''||row.length){row.push(cell);rows.push(row);}
+  return rows;
+}
+var JIBUN_END=/(?:^|\s)(?:산\s*)?\d+(?:-\d+)?(?:번지)?$/;
+function sheetLocs(txt){
+  var out=[];
+  sheetRows(txt).forEach(function(row){row.forEach(function(c){
+    c=String(c||'').replace(/\s+/g,' ').trim();
+    if(c&&JIBUN_END.test(c)&&/[가-힣]/.test(c))out.push(c);});});
+  return out;
+}
+function pasteLocs(e,addFn){
+  var t=(e.clipboardData||window.clipboardData).getData('text');
+  if(!/[\n\t]/.test(String(t||'').trim()))return;      // 한 줄짜리는 평소처럼 칸에 들어가게
+  e.preventDefault();
+  var list=sheetLocs(t);if(!list.length)return;
+  e.target.value=list.join(', ');addFn();
 }
 function addByLoc(){
   var el=document.getElementById('addLoc'),list=splitLocs(el.value).map(function(t){var r={loc:t,show:true};DATA.land.push(r);return r;});
