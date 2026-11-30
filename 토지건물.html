@@ -504,6 +504,7 @@
 <script src="arap_cheonggu.js"></script>
 <script src="arap_fee.js"></script><!-- 감정평가수수료 자동 계산(보수에 관한 기준 별표) — 수수료 사이트 대신 --><!-- 청구서(한글 hwpx) 공용 엔진 — 집합건물 청구서와 동일 양식·계산 -->
 <script src="arap_addr.js"></script><!-- 도로명주소(갯벌로 72)도 지번·PNU로 찾기 -->
+<script src="arap_bldfetch.js"></script><!-- 건축물대장 프록시 호출: 일시 장애 자동 재시도·동시 호출 제한·한도 초과 안내 -->
 <script src="arap_map.js"></script>
 <script src="arap_filebak.js"></script><!-- 💾 백업 파일 내려받기/불러오기 -->
 <script src="arap_sync.js"></script><!-- 저장건 GitHub 자동 백업(집합건물과 같은 토큰·Gist) --><!-- 위치도 공용 엔진 — 거래사례 지도 페이지와 같은 코드 -->
@@ -1282,15 +1283,17 @@ function tryManual(url){
   });});
   return manualQueue;
 }
+// 프록시 건축물대장(/bld)은 arap_bldfetch.js — 일시 장애 자동 재시도·한도 초과 안내(수동 붙여넣기로 넘기지 않음, 2026-11-30)
+// 그 밖: fetch → JSONP → 수동. 수동 붙여넣기는 그 호출에만(예전엔 한 번 실패하면 화면 닫을 때까지 전부 수동)
 function callApi(url){
+  if(url.indexOf(PROXY_BASE+'/bld')===0&&window.ArapBldFetch)return window.ArapBldFetch.json(url);
   var h=hostOf(url),m=netModes[h]||'auto';
   if(m==='fetch')return tryFetch(url);
   if(m==='jsonp')return tryJsonp(url);
-  if(m==='manual')return tryManual(url);
   return tryFetch(url).then(function(d){netModes[h]='fetch';return d;})
     .catch(function(e1){console.error('fetch→JSONP',e1);
       return tryJsonp(url).then(function(d){netModes[h]='jsonp';return d;})
-        .catch(function(e2){console.error('JSONP→수동',e2);netModes[h]='manual';return tryManual(url);});});
+        .catch(function(e2){console.error('JSONP→수동',e2);return tryManual(url);});});
 }
 
 // ================= V-World 토지 조회 =================
@@ -3119,7 +3122,7 @@ var CHK_KEYS={jimok:1,use:1,road:1,landA:1,bldA:1,appr:1,struct:1};
 var CHK_CACHE={};
 function chkBtn(){return ' <button type="button" class="btn gh sm" style="padding:0 4px;font-size:10px" title="사례 소재지로 건축물대장(주구조)·토지특성(도로교통)을 다시 조회해 빈 칸을 채우고, 붙여넣은 값과 다르면 표시합니다" onclick="tradeLookup()">대장</button>';}
 // 배경 조회 — 실패해도 수동 붙여넣기 창(tryManual)을 띄우지 않는다
-function quietApi(url){var m=netModes[hostOf(url)];
+function quietApi(url){if(url.indexOf(PROXY_BASE+'/bld')===0&&window.ArapBldFetch)return window.ArapBldFetch.json(url);var m=netModes[hostOf(url)];
   if(m==='jsonp')return tryJsonp(url);
   return tryFetch(url).catch(function(e){if(m==='fetch')throw e;return tryJsonp(url);});}
 function chkQuery(c){

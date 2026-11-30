@@ -28,9 +28,10 @@ function tryJsonp(u){return new Promise(function(res,rej){
   sc.onerror=function(){if(!done){cl();rej(new Error('JSONP 실패'));}};
   setTimeout(function(){if(!done){cl();rej(new Error('JSONP 시간초과'));}},8000);
   sc.src=u+(u.indexOf('?')>=0?'&':'?')+'callback='+cb;document.head.appendChild(sc);});}
+// V-World: fetch → JSONP, JSONP가 시간초과면 한 번 더. 프록시(건축물대장): arap_bldfetch.js가 일시 장애 자동 재시도·동시 호출 제한(2026-11-30)
 function callApi(u){
-  if(u.indexOf(API_BASE)===0)return tryFetch(u).catch(function(){return tryJsonp(u);});
-  return tryFetch(u);
+  if(u.indexOf(API_BASE)===0)return tryFetch(u).catch(function(){return tryJsonp(u);}).catch(function(){return tryJsonp(u);});
+  return window.ArapBldFetch?window.ArapBldFetch.json(u):tryFetch(u);
 }
 
 // ── 유틸 ──
@@ -82,6 +83,9 @@ async function vworldSearch(q,category){
   var su=API_BASE+'/req/search?service=search&request=search&version=2.0&size=10&page=1&query='+encodeURIComponent(q)
         +'&type=address&category='+category+'&format=json&errorformat=json&key='+getKey();
   var sd=await callApi(su),rp=sd&&sd.response;
+  // V-World가 ERROR를 주면(일시 장애·키 한도) 「주소를 찾지 못했습니다」로 오해하지 않게 — 한 번 더, 그래도면 원인 표시
+  if(rp&&rp.status==='ERROR'){await new Promise(function(r){setTimeout(r,800);});sd=await callApi(su);rp=sd&&sd.response;
+    if(rp&&rp.status==='ERROR')throw new Error('V-World 주소 검색 오류 — 잠시 뒤 다시 조회하세요 ('+txt(rp.error&&(rp.error.text||rp.error.code))+')');}
   if(!rp||rp.status!=='OK'||!rp.result||!rp.result.items||!rp.result.items.length)return[];
   return rp.result.items;
 }
