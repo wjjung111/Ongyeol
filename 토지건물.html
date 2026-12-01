@@ -6052,17 +6052,21 @@ function caseObjLabel(c){
   if(addr&&pc>1)addr+=' 외 '+(pc-1)+'필지';
   return (addr||old)+' ['+EVAL_TAGS[o.landOnly===true?'land':o.bldOnly===true?'bld':'tb']+']';
 }
+// 저장 목록 「의뢰인」 칸 — 저장된 건 내용의 의뢰인(ov_client). 못 읽으면 빈칸(2026-12-02).
+function caseClient(c){
+  try{var o=JSON.parse(localStorage.getItem(landCaseKey(c.id))||'null');return String(((o||{}).ov||{}).ov_client||'').trim();}catch(e){return '';}
+}
 function renderCaseListPanel(){
   var p=document.getElementById('caseListPanel');
   if(!caseList.length){p.innerHTML='<div class="caselist-empty">저장된 평가서가 없습니다.'+(LAND_SYNC&&!LAND_SYNC.token()?' 크롬 기록을 지워 없어졌다면 위 「☁️ GitHub 자동 백업」에서 연결하면 되살아나요.':'')+'</div>'+trashHtml()+syncHtml();bindSync();return;}
-  var h='<table class="caselist-tbl"><thead><tr><th>접수번호</th><th>물건</th><th>최근 수정</th><th class="act">작업</th></tr></thead><tbody>';
+  var h='<table class="caselist-tbl"><thead><tr><th>접수번호</th><th>물건</th><th>의뢰인</th><th>최근 수정</th><th class="act">작업</th></tr></thead><tbody>';
   caseList.forEach(function(c){
     var when='-';try{var d=new Date(c.updated);when=d.toLocaleDateString('ko-KR')+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});}catch(e){}
-    var obj=caseObjLabel(c);
+    var obj=caseObjLabel(c),cli=caseClient(c);
     var ring=getBak(c.id),open=bakOpen===c.id;
     h+='<tr'+(c.id===currentId?' class="cur"':'')+'>'+
        '<td class="cid">'+eh(c.id)+(String(c.id).indexOf('SAMPLE-')===0?' (샘플)':'')+'</td>'+
-       '<td class="l">'+eh(obj)+'</td><td>'+eh(when)+'</td>'+
+       '<td class="l">'+eh(obj)+'</td><td class="cl-client">'+eh(cli||'-')+'</td><td>'+eh(when)+'</td>'+
        '<td><button class="btn sm" onclick="loadCase(\''+jsq(c.id)+'\')">열기</button> '+
        (ring.length?'<button class="btn sm bak-btn'+(open?' on':'')+'" title="덮어쓰기 전에 자동 보관된 이전 내용('+ring.length+'개)" onclick="toggleBak(\''+jsq(c.id)+'\')">↺ 이전 버전 '+ring.length+'</button> ':'')+
        '<button class="btn sm copy-btn" title="이 건을 새 접수번호로 복제 — 원본은 그대로 두고 비교표준지·사례를 바꿔 볼 때" onclick="copyCase(\''+jsq(c.id)+'\')">⧉ 복제</button> '+
@@ -6073,7 +6077,7 @@ function renderCaseListPanel(){
         b+='<tr><td class="when">'+eh(fmtWhen(s.t))+'</td><td class="what">'+eh(bakSummary(s.data||{}))+'</td>'+
            '<td class="act"><button class="btn sm" onclick="restoreBak(\''+jsq(c.id)+'\','+k+')">이 버전으로 되돌리기</button></td></tr>';
       });
-      h+='<tr class="bakrow"><td colspan="4">'+b+'</table></td></tr>';
+      h+='<tr class="bakrow"><td colspan="5">'+b+'</table></td></tr>';
     }
   });
   p.innerHTML=h+'</tbody></table>'+trashHtml()+syncHtml();bindSync();
