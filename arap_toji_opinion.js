@@ -241,6 +241,9 @@ function buildingMaps(rows){
 }
 function bldRoad(){return text(val('bt_roadAddr')).trim()||text((LANDS[0]||{}).roadAddr).trim();}
 // 서류에 찍을 평가목적 — 평가구분 담보 + 평가목적 기본값이면 담보(arap_purpose_law.js, 2026-11-16)
+// 인근 위치 설명 — 양식이 뒤에 「인근에 위치하는」을 붙이므로 칸 끝에 「인근」「인근에」「인근에 위치하는」을 써도 떼어 낸다(2026-12-01 사용자 「인근까지 써야 하나?」)
+function nearPlace(s){return String(s==null?'':s).trim().replace(/\s*인근(?:에)?(?:\s*(?:위치하는|소재하는|위치하고|위치함|위치))?\s*$/,'').trim();}
+window.nearPlace=nearPlace;
 function tojiPurpose(){return window.arapPurposeDoc?window.arapPurposeDoc(val('ov_purpose'),val('ov_kind'),''):val('ov_purpose');}
 function bldOnly(){return typeof BLD_ONLY!=='undefined'&&!!BLD_ONLY;}
 // 건물만 평가(토지건물.html BLD_ONLY) — 토지 계산(공시지가·거래사례·그 밖의 요인) 없이 건물 원가법만으로 의견서 자료를 만든다.
@@ -248,7 +251,7 @@ function bldOnly(){return typeof BLD_ONLY!=='undefined'&&!!BLD_ONLY;}
 function bldOnlyData(br){
   if(!(br.rows||[]).length)throw new Error('건물평가 탭에서 건물 층별 목록(건축물대장)과 재조달원가를 먼저 입력해 주세요.');
   var m={
-    '소재지_동':dongAddr(),'인근위치설명':val('op_location')||'[인근 위치 기입]','지대':val('g_daegu'),
+    '소재지_동':dongAddr(),'인근위치설명':nearPlace(val('op_location'))||'[인근 위치 기입]','지대':val('g_daegu'),
     '평가구분':val('ov_kind'),'평가목적':tojiPurpose(),'기준시점':docDot(val('base_gijun')),'조사기간':docDot(val('base_josa')),
     '건물_합계면적':area(br.size),'건물가액':money(br.total),'감정평가액':money(br.total)
   };
@@ -280,7 +283,7 @@ function opinionData(){
   var tm=etcTimeMeta(),selected=TRADES[GA.idx]||{},gt=(ga.rows||[])[0]||{};
   var date=docDot(val('base_gongsi'));
   var m={
-    '소재지_동':dongAddr(),'인근위치설명':val('op_location')||'[인근 위치 기입]','지대':val('g_daegu'),
+    '소재지_동':dongAddr(),'인근위치설명':nearPlace(val('op_location'))||'[인근 위치 기입]','지대':val('g_daegu'),
     '평가구분':val('ov_kind'),'평가목적':tojiPurpose(),'기준시점':docDot(val('base_gijun')),'조사기간':docDot(val('base_josa')),
     '공시기준일':date,'공시지가_연도':date.slice(0,4),
     '공시시점_설명':[val('jb_region'),'('+date+'~'+docDot(val('base_gijun'))+')',val('jb_use')].filter(Boolean).join(' '),
@@ -874,10 +877,10 @@ function opinionXml(xml,data){
   // 「○○ 인근에 위치하는」 — 뒷말을 화면 칸(op_locationTail)대로(2026-11-27). 비우면 양식 그대로 「인근에 위치하는」
   var tail=String(val('op_locationTail')||'').trim();
   if(tail&&tail!=='인근에 위치하는')xml=xml.replace(/(\{\{인근위치설명\}\}<\/hp:t><\/hp:run><hp:run charPrIDRef="\d+"><hp:t>) 인근에 위치하는 /g,function(m,h){return h+' '+tail.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+' ';});
-  if(window.arapPurposeLaw)xml=window.arapPurposeLaw(xml,tojiPurpose(),val('ov_kind'));   // 자산재평가 → 외부감사법 문구 / 담보 → 「담보 목적의 감정평가임」 (arap_purpose_law.js, 2026-11-15)
+  if(window.arapPurposeLaw)xml=window.arapPurposeLaw(xml,tojiPurpose(),val('ov_kind'),{style:'toji',company:val('ov_client')});   // 자산재평가 → 「○○의 자산재평가 목적을 위한」 + 근거 외부감사법 + 기준가치 공정가치(2026-12-01) / 담보 → 「담보 목적의 감정평가임」 (arap_purpose_law.js)
   var doc=new DOMParser().parseFromString(xml,'application/xml');
   if(doc.getElementsByTagName('parsererror').length)throw new Error('의견서 템플릿 XML을 읽을 수 없습니다.');
-  var state={seq:0,map:Object.assign({},window.arapPurposeLaw?window.arapPurposeLaw.VALUES:{},data.global)};
+  var state={seq:0,map:Object.assign({},window.arapPurposeLaw?window.arapPurposeLaw.VALUES:{},{'재평가회사':String(val('ov_client')||'').trim()},data.global)};
   // 필지별 사례로 그 밖의 요인 「사례 × 표준지」 쌍이 둘 이상이면 「다. 그 밖의 요인 보정치 산정」(산정 표 ~ 개별요인 표)을 쌍마다 반복하고
   // 앞에 「■ 거래사례 #1 ↔ 표준지 A (기호 1, 2)」 한 줄을 붙인다. 표 행·열은 손대지 않고 양식 문단을 복제만 한다(양식 디자인 그대로).
   if(data.etcBlocks&&data.etcBlocks.length>1){

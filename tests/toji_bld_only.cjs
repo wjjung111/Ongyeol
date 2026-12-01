@@ -86,14 +86,24 @@ async function check(page,bytesArr){return page.evaluate(async bytes=>{
         await page.evaluate(()=>{document.getElementById('ov_kind').value='';});
       }
       if(mode==='road'){   // 평가목적 자산재평가 → 외부감사법 문구 (arap_purpose_law.js, 2026-11-15)
-        await page.evaluate(()=>{document.getElementById('ov_purpose').value='자산재평가';});
+        const cl0=await page.evaluate(()=>{const c=document.getElementById('ov_client'),v=c.value;c.value='(주)미동농산';document.getElementById('ov_purpose').value='자산재평가';return v;});
         const rab=await page.evaluate(async()=>Array.from(await ArapTojiOpinion.build(await fetchTplB64(opinionTplPath()),ArapTojiOpinion.data())));
         fs.writeFileSync(path.join(out,'건물만_의견서_자산재평가.hwpx'),Buffer.from(rab));
         const ra=await check(page,rab);
         assert.deepEqual(ra.bad,[],'자산재평가 표 구조');
-        assert(ra.text.includes('부동산(건물)으로서, 「주식회사 등의 외부감사에 관한 법률」상 유형자산에 대한 자산재평가 목적의 감정평가임'),'자산재평가 목적 문장');
-        assert(!ra.text.includes('「상속세 및 증여세법」상'),'상증세법 문구 없음');
-        await page.evaluate(()=>{document.getElementById('ov_purpose').value='일반거래(시가참고)';});
+        assert.deepEqual(ra.left,[],'자산재평가 남은 토큰');
+        // 2026-12-01 토건 자산재평가 — 목적(회사명의 … 목적을 위한)·근거(외부감사법)·기준가치(공정가치) 세 곳
+        assert(ra.text.includes('부동산(건물)으로서, (주)미동농산의 자산재평가 목적을 위한 감정평가임'),'자산재평가 목적 문장');
+        assert(ra.text.includes('본 감정평가는 「주식회사 등의 외부감사에 관한 법률」·「감정평가 및 감정평가사에 관한 법률」'),'자산재평가 근거');
+        assert(ra.text.includes('1) 기준가치 결정 및 그 이유본건은 「주식회사 등의 외부감사에 관한 법률」에 따른 재무보고를 목적으로 하는 공정가치의 추정을 위한 감정평가인 바, "합리적인 판단력과 거래의사가 있는 독립된 당사자 사이의 거래에서 자산이 교환되거나 부채가 결제될 수 있는 금액(GAAP, 일반기업회계기준)"인 "공정가치"를 기준으로 하였음.'),'자산재평가 기준가치');
+        assert(!ra.text.includes('시장가치를 기준으로 하되'),'시장가치 문단 빠짐');
+        assert(ra.text.includes('본건은 자산재평가 목적의 감정평가로서, 담보나 소송 등'),'자산재평가 6. 그 밖의 사항');
+        assert(!ra.text.includes('「상속세 및 증여세법」'),'상증세법 문구 없음');
+        // 의뢰인 비면 회사명 없이
+        await page.evaluate(()=>{document.getElementById('ov_client').value='';});
+        const rn=await check(page,await page.evaluate(async()=>Array.from(await ArapTojiOpinion.build(await fetchTplB64(opinionTplPath()),ArapTojiOpinion.data()))));
+        assert(rn.text.includes('부동산(건물)으로서, 자산재평가 목적을 위한 감정평가임'),'의뢰인 빈칸 목적 문장');assert.deepEqual(rn.left,[],'의뢰인 빈칸 남은 토큰');
+        await page.evaluate(c=>{document.getElementById('ov_client').value=c;document.getElementById('ov_purpose').value='일반거래(시가참고)';},cl0);
         // 평가구분 담보(평가목적 기본값) → 「담보 목적의 감정평가임」, 6. 그 밖의 사항도 담보 (2026-11-16)
         const kind0=await page.evaluate(()=>{const e=document.getElementById('ov_kind'),v=e.value;e.value='담보';return v;});
         const lb=await page.evaluate(async()=>Array.from(await ArapTojiOpinion.build(await fetchTplB64(opinionTplPath()),ArapTojiOpinion.data())));
