@@ -132,6 +132,11 @@
   .btn.sm{padding:3px 9px;font-size:11px;}
   .row{display:flex;gap:7px;align-items:center;flex-wrap:wrap;}
   .hint{color:#94a3b8;font-size:11px;}
+  .near-preview{margin:6px 0 0 108px;font-size:12px;color:#475569;line-height:1.5;}
+  .near-preview b{color:#dc2626;font-weight:600;}
+  .near-preview .warn{color:#b45309;}
+  .audit-hint{margin-top:10px;padding:8px 12px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:8px;font-size:12px;color:#1e3a8a;line-height:1.6;}
+  .audit-hint b{color:#dc2626;font-weight:600;}
   /* 2-2 탭 의견서 문단 칸(가중평균) */
   .gjtx{margin-top:12px;}
   .gjtx-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;}
@@ -596,7 +601,8 @@
           <span class="fld"><label>접수번호</label><input type="text" id="ov_caseNo" placeholder="HI260709-2702"></span>
           <span class="fld"><label>의뢰인</label><input type="text" id="ov_client" placeholder="홍길동"></span>
           <span class="fld"><label>의뢰일(청구서용)</label><input type="text" id="ov_orderDay" data-date data-date-sep="/" placeholder="2026/06/08"></span>
-          <span class="fld"><label>평가목적</label><input type="text" id="ov_purpose" value="일반거래(시가참고)" placeholder="일반거래(시가참고)"></span>
+          <span class="fld"><label>평가목적</label><input type="text" id="ov_purpose" value="일반거래(시가참고)" placeholder="일반거래(시가참고)" list="ov_purpose_opts" title="자산재평가를 넣으면 의견서 목적·근거·기준가치(공정가치) 문구가 자산재평가용으로 바뀝니다"></span>
+          <datalist id="ov_purpose_opts"><option value="일반거래(시가참고)"><option value="유형자산재평가"><option value="자산재평가"><option value="담보"></datalist>
           <span class="fld"><label>제출처</label><input type="text" id="ov_submit" value="국세청 및 관할세무서" placeholder="국세청 및 관할세무서"></span>
           <span class="fld"><label>평가구분</label><input type="text" id="ov_kind" data-tabfill placeholder="상속(증여)" title="비어 있을 때 Tab을 누르면 상속(증여)로 채워집니다"></span>
           <span class="fld"><label>기준시점</label><input type="text" id="base_gijun" data-date placeholder="2025.09.25"></span>
@@ -612,6 +618,8 @@
           <span class="fld"><label>공시기준일</label><input type="text" id="base_gongsi" data-date value="2026.01.01" placeholder="2026.01.01"></span>
           <span class="fld"><label>탁상가격</label><input type="text" id="ov_deskPrice" placeholder="4,625,000,000"></span>
         </div>
+        <!-- 평가목적 자산재평가면 의견서에 들어갈 문구 안내(2026-12-01, purposeUiRefresh) -->
+        <div id="auditHint" class="audit-hint" style="display:none"></div>
         <!-- 필지별 탁상가격(2026-11-29) — 필지가 둘 이상이면 필지마다(+건물) 넣고 합계가 위 탁상가격 칸으로. renderDeskParcels -->
         <div class="desk-pc" id="deskParcels" hidden></div>
       </div>
@@ -657,9 +665,11 @@
           </div>
           <div class="fld" style="margin-top:12px"><label for="op_location">인근 위치 설명</label>
             <span style="display:flex;align-items:center;gap:6px;flex:1">
-              <input class="box" id="op_location" style="max-width:320px" placeholder="예: 달서초등학교 북동측">
+              <input class="box" id="op_location" style="max-width:320px" placeholder="예: 달서초등학교 북동측 (「인근」은 안 써도 됨)" title="「인근에 위치하는」은 의견서에 자동으로 붙습니다. 끝에 「인근」「인근에」까지 써도 한 번만 들어가요">
               <input class="box" id="op_locationTail" style="max-width:160px" placeholder="인근에 위치하는" title="의견서 「본건은 ○○동 소재 (인근 위치 설명) ___ 부동산으로서」의 ___ 부분 — 비우면 「인근에 위치하는」">
             </span></div>
+          <!-- 의견서에 찍힐 문장 미리보기 — 「인근」까지 써야 하나 헷갈리지 않게(2026-12-01, nearPreview) -->
+          <div id="nearPreview" class="near-preview"></div>
         </div>
 
         <div class="card bld-only">
@@ -3090,16 +3100,36 @@ function chkQuery(c){
   var g=String(c._sgg||'').trim();
   return g?(g+' '+s):caseQuery(c.loc);
 }
+// 조회 주소 후보(2026-12-01 사용자: 「덕양구 도내동 1039-3」 고양시 사례를 못 찾음) — 첫 주소로 못 찾으면 차례로 시도
+// ① 지금 방식 ② 소재지 첫 말(덕양구 등)이 본건 주소에 있으면 본건의 시·도·시를 앞에(경기도 고양시 덕양구 …) ③ KAIS 시군구 열 ④ 동+지번에 본건 시군구
+function chkQueries(c){
+  var s=stripOe(c.loc);if(!s)return [];
+  var out=[],add=function(q){q=String(q||'').replace(/\s+/g,' ').trim();if(q&&out.indexOf(q)<0)out.push(q);};
+  add(chkQuery(c));
+  var ts=s.split(/\s+/),r=String(subjectSgg()||'').trim(),rt=r?r.split(/\s+/):[],g=String(c._sgg||'').trim();
+  var k=rt.indexOf(ts[0]);if(k>0)add(rt.slice(0,k).join(' ')+' '+s);
+  if(g&&s.indexOf(g)<0){var gt=g.split(/\s+/),gl=gt[gt.length-1];add(ts[0]===gl?gt.slice(0,-1).concat(ts).join(' '):g+' '+s);}
+  var d=ts.findIndex(function(t,i){return i<ts.length-1&&/(동|읍|면|리|가)$/.test(t);});
+  if(d>0&&r)add(r+' '+ts.slice(d).join(' '));
+  return out;
+}
 function jbNorm(v){return String(v||'').replace(/\s+/g,'').replace(/번지$/,'');}
-function chkFetch(q,jibun){
+// 검색 결과 중 지번이 딱 맞는 필지(브이월드는 1039-3을 찾으면 1039-30·1039-31도 같이 줌) — 없으면 null
+function chkPick(h,jibun){if(!jibun)return h[0]||null;var j=jbNorm(jibun);
+  return h.find(function(x){var t=String(x.addr||'').trim().split(/\s+/),n=t.length;return jbNorm(t[n-1])===j||(n>1&&jbNorm(t[n-2]+t[n-1])===j);})||null;}
+function chkFetch(qs,jibun){
+  if(!Array.isArray(qs))qs=[qs];var q=qs[0]||'';
   if(CHK_CACHE[q])return CHK_CACHE[q];
   var key=getKey(),out={};
   var srch=function(qq,cat){
     var url=API_BASE+'/req/search?service=search&request=search&version=2.0&size=10&page=1&query='+encodeURIComponent(qq)+'&type=address&category='+cat+'&format=json&errorformat=json&key='+key;
     return quietApi(url).then(function(d){var r=d&&d.response;return (r&&r.status==='OK'&&r.result&&r.result.items)||[];});};
-  var p=(window.ArapAddr?ArapAddr.resolve(q,srch):srch(q,'parcel')).then(function(h){
-    if(!h.length)throw new Error('주소를 못 찾음');
-    out.pnu=h[0].id;
+  var find=function(qq){return (window.ArapAddr?ArapAddr.resolve(qq,srch):srch(qq,'parcel')).catch(function(){return [];});};
+  var first=null,tried=0;
+  var p=(function next(){if(tried>=qs.length)return Promise.resolve(first);var qq=qs[tried++];
+    return find(qq).then(function(h){h=h||[];var hit=chkPick(h,jibun);if(hit)return hit;if(!first&&h.length)first=h[0];return next();});})().then(function(hit){
+    if(!hit)throw new Error('주소를 못 찾음');
+    out.pnu=hit.id;
     return quietApi(nedUrl('getLandCharacteristics',out.pnu,key));
   }).then(function(d){
     var f=(d&&d.landCharacteristicss&&d.landCharacteristicss.field)||[];
@@ -3146,7 +3176,7 @@ async function tradeLookup(cols){
     var i=todo[k],c=TRADES[i];
     msg.className='pst';msg.textContent='🔎 건축물대장·토지특성 조회 중… ('+(k+1)+'/'+todo.length+')';
     var r;
-    try{r=await chkFetch(chkQuery(c),chkJibunOf(c.loc));}
+    try{r=await chkFetch(chkQueries(c),chkJibunOf(c.loc));}
     catch(err){console.warn('거래사례 대장 조회',err);
       var j=TRADES.indexOf(c);if(j>=0){c._chk={err:err.message||'조회 실패'};bad.push('#'+(j+1));}continue;}
     var j=TRADES.indexOf(c);if(j<0)continue;   // 조회하는 사이 붙여넣기로 열이 바뀌었으면 건너뜀
@@ -3171,6 +3201,9 @@ async function tradeLookup(cols){
     +(noB.length?' — 건축물대장 못 찾음: '+noB.join(', '):'')
     +(bad.length?' — 조회 실패: '+bad.join(', ')+' (소재지 확인)':'')
     +' · 남은 칸: 재조달원가·내용연수';
+  // 조회 실패 사례가 있으면 그 사례만 다시 조회하는 버튼(2026-12-01 사용자 「다시 시도할 수 있는 버튼」)
+  var badIdx=bad.map(function(b){return Number(b.slice(1))-1;});
+  if(badIdx.length)msg.insertAdjacentHTML('beforeend',' <button type="button" class="btn sm" style="padding:1px 8px;font-size:11px" onclick="tradeLookup(['+badIdx.join(',')+'])" title="실패한 사례만 건축물대장·토지특성을 다시 조회합니다(일시 장애면 대부분 다시 하면 됩니다)">🔄 실패한 사례 다시 조회</button>');
 }
 // 한 칸의 대장값과 지금 값 비교 → 다르면 대장값(표시용), 같거나 비교할 것 없으면 null
 function chkRef(c,k){
@@ -3194,7 +3227,8 @@ function chkNote(c,i,k){
 }
 function chkLocNote(c){
   var x=c&&c._chk;if(!x)return '';
-  if(x.err)return '<span class="chk-e" title="건축물대장·토지특성 조회 실패 — 소재지(동·지번)를 확인하고 주구조 행 「대장」을 누르세요">⚠ 대장 조회 실패: '+attr(x.err)+'</span>';
+  if(x.err){var ci=TRADES.indexOf(c);return '<span class="chk-e" title="건축물대장·토지특성 조회 실패 — 소재지(동·지번)를 확인하고 「다시」를 누르세요. 시 이름(예: 고양시 덕양구)부터 적으면 더 잘 찾습니다">⚠ 대장 조회 실패: '+attr(x.err)
+    +(ci>=0?' <button type="button" class="btn gh sm" style="padding:0 5px;font-size:10px;line-height:1.4" onclick="tradeLookup(['+ci+'])">🔄 다시</button>':'')+'</span>';}
   var B=x.bld,t='조회 필지: '+(x.addr||'')+'\n토지특성: '+[x.land.jimok,x.land.area&&x.land.area+'㎡',x.land.use,x.land.road].filter(hasV).join(' · ')
     +(B?'\n건축물대장: '+[B.strct,B.tot&&B.tot+'㎡',B.appr,B.purps].filter(hasV).join(' · ')+(B.totSrc?'\n(연면적: '+B.totSrc+')':'')+(B.n>1?'\n(주건축물 '+B.n+'동 — 구조·사용승인일은 연면적이 가장 큰 동 기준'+(B.strctDong!=null&&B.strctDong!==''?', 주구조는 '+B.strctDong+'에서':'')+')':''):'');
   var d=chkDiffs(c).length;
@@ -4832,7 +4866,7 @@ function yohangTerrain(v){return v&&!/한$/.test(v)?v+'한':v;}
 function fillYohangFromData(){
   var L=LANDS[0]||{},set=function(id,v){var el=document.getElementById(id);if(el&&!el.value.trim()&&v)el.value=v;};
   set('y_dong',landLoc(L));   // 시·구·동까지(의견서 개요와 같은 값)
-  set('y_near',cgVal('op_location'));
+  set('y_near',window.nearPlace?nearPlace(cgVal('op_location')):cgVal('op_location'));   // 끝에 쓴 「인근(에)」는 떼고(양식이 붙임)
   set('y_jise',yohangTerrain(L['지세']==='평지'?'평탄':L['지세']));
   set('y_shape',L['형상']);
   // 건축물대장 주용도 우선. 종전 토지 자동값(단독 등)은 바꾸되 직접 쓴 문구는 유지한다.
@@ -5093,7 +5127,7 @@ function gwalMap(){
   return Object.assign(outRow,{
     '의뢰인':cgVal('ov_client'),'소유자':cgVal('ov_owner'),
     '평가목적':(window.arapPurposeDoc?window.arapPurposeDoc(cgVal('ov_purpose'),cgVal('ov_kind')):(cgVal('ov_purpose')||'일반거래(시가참고)')),'제출처':cgVal('ov_submit')||'-',
-    '기준가치':cgVal('ov_value')||'시장가치','평가조건':cgVal('ov_cond')||'-',
+    '기준가치':cgVal('ov_value')||(isAuditPurpose()?'공정가치':'시장가치'),'평가조건':cgVal('ov_cond')||'-',
     '기준시점':docDot(cgVal('base_gijun')),'조사기간':docDot(cgVal('base_josa')),'작성일자':docDot(cgVal('ov_writeDay')||A.today()),
     '기타참고사항':'-',
     '감정평가액':won(total),'감정평가액한글':(total?A.numberToKoreanMoney(total)+'원':''),
@@ -5593,6 +5627,7 @@ function applyForm(o){
   ETC_ITEMS=Array.isArray(o.etcItems)?etcMigrate(o.etcItems.map(function(s){return String(s==null?'':s);})):etcDefaults();
   ETC_GUBUN_AUTO=Array.isArray(o.etcGubunAuto)?o.etcGubunAuto.map(function(s){return String(s==null?'':s);}):[];
   window.ETC_ITEMS=ETC_ITEMS;renderEtcItems();
+  purposeUiRefresh();
   return true;
 }
 function restore(){
@@ -5606,7 +5641,46 @@ function restore(){
 // 평가구분(ov_kind)은 미리 채우지 않는다 — 연회색 안내 글씨로 두고 빈 칸에서 Tab을 누르면 채움(data-tabfill, 2026-09-28)
 var OV_DEFAULTS={ov_purpose:'일반거래(시가참고)',ov_submit:'국세청 및 관할세무서',ov_value:'시장가치',base_gongsi:'2026.01.01'};
 function applyOvDefaults(){Object.keys(OV_DEFAULTS).forEach(function(id){
-  var el=document.getElementById(id);if(el&&!el.value.trim())el.value=OV_DEFAULTS[id];});}
+  var el=document.getElementById(id);if(el&&!el.value.trim())el.value=OV_DEFAULTS[id];});purposeUiRefresh();}
+// ── 평가목적 자산재평가 (2026-12-01) ─────────────────────────────────────
+// 자산재평가로 바꾸면: 기준가치 칸이 시장가치(기본값)·빈칸이면 → 공정가치, 제출처가 기본값(국세청 및 관할세무서)이면 → 의뢰인.
+// 다른 목적으로 되돌리면 기준가치 공정가치 → 시장가치. 평가사가 직접 쓴 값은 건드리지 않는다(자유 수정).
+function isAuditPurpose(){var el=document.getElementById('ov_purpose');return !!(window.arapPurposeLaw&&el&&arapPurposeLaw.isAudit(el.value));}
+var AUDIT_WAS=null;
+function purposeSwitch(){var a=isAuditPurpose();if(AUDIT_WAS===null){AUDIT_WAS=a;return;}if(a===AUDIT_WAS)return;AUDIT_WAS=a;
+  var v=document.getElementById('ov_value'),sb=document.getElementById('ov_submit'),cl=cgVal('ov_client').trim();
+  if(a){if(!v.value.trim()||v.value.trim()==='시장가치')v.value='공정가치';
+    if(sb.value.trim()==='국세청 및 관할세무서'&&cl)sb.value=cl;}
+  else if(v.value.trim()==='공정가치')v.value='시장가치';
+  saveForm();}
+function escH(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function purposeUiRefresh(){
+  var a=isAuditPurpose();AUDIT_WAS=a;
+  var h=document.getElementById('auditHint');
+  if(h){h.style.display=a?'':'none';
+    if(a){var cl=cgVal('ov_client').trim(),pu=cgVal('ov_purpose').trim();
+      h.innerHTML='📘 <b style="color:#1e3a8a">자산재평가</b> — 의견서에 아래 문구가 자동으로 들어가요(빨간 글씨 = 한글에서 확인).<br>'+
+        '1. 목적: 「…부동산으로서, <b>'+escH(cl||'(의뢰인 칸 비어 있음 → 회사명 없이)')+'</b>'+(cl?'의 ':' ')+'<b>'+escH(pu)+'</b> 목적을 위한 감정평가임.」<br>'+
+        '2. 근거: 「본 감정평가는 <b>「주식회사 등의 외부감사에 관한 법률」</b>·「감정평가 및 감정평가사에 관한 법률」·…」<br>'+
+        '3. 1) 기준가치: 「본건은 「주식회사 등의 외부감사에 관한 법률」에 따른 재무보고를 목적으로 하는 <b>공정가치</b>의 추정을 위한 감정평가인 바, …(GAAP, 일반기업회계기준)인 「공정가치」를 기준으로 하였음.」<br>'+
+        '※ 상장사(K-IFRS)면 3번 문구의 「GAAP, 일반기업회계기준」을 한글에서 고쳐 주세요.';}}
+  nearPreview();}
+// 인근 위치 설명 미리보기 — 의견서 「본건은 ○○ 소재 ___ 인근에 위치하는 부동산으로서」에 실제로 찍힐 모양
+function nearPreview(){var box=document.getElementById('nearPreview');if(!box)return;
+  var raw=cgVal('op_location').trim(),clean=window.nearPlace?nearPlace(raw):raw;
+  var tail=cgVal('op_locationTail').trim()||'인근에 위치하는';
+  var dong='';try{dong=String(landLoc(LANDS[0]||{})||'').trim();}catch(e){}
+  var msg='의견서 → 「본건은 '+escH(dong||'○○동')+' 소재 <b>'+escH(clean||'(비어 있음)')+'</b> '+escH(tail)+' 부동산으로서, …」';
+  if(clean!==raw)msg+='<br><span class="warn">끝의 「'+escH(raw.slice(clean.length).trim())+'」은 양식이 붙여 주니까 빼고 넣어요(그대로 둬도 괜찮아요).</span>';
+  else if(raw)msg+='<br><span style="color:#94a3b8">「인근」은 안 써도 돼요 — 「○○초등학교 북동측」까지만.</span>';
+  box.innerHTML=msg;}
+document.addEventListener('input',function(e){var id=e.target&&e.target.id;
+  if(id==='ov_purpose')purposeSwitch();
+  if(id==='ov_purpose'||id==='ov_client')purposeUiRefresh();
+  else if(id==='op_location'||id==='op_locationTail')nearPreview();});
+window.addEventListener('load',function(){setTimeout(purposeUiRefresh,400);});
+// 본건 토지를 조회·수정하면 미리보기의 동 이름도 따라가게
+(function(){var rl=renderLands;renderLands=function(){var r=rl.apply(this,arguments);try{nearPreview();}catch(e){}return r;};})();
 // 날짜 칸 자동 인식 — 8자리 숫자(YYYYMMDD)면 YYYY.MM.DD로 바꿔줌 (그 외 형식은 그대로)
 function fmtDateField(el){var v=(el.value||'').trim();
   if(/^\d{8}$/.test(v))el.value=v.slice(0,4)+'.'+v.slice(4,6)+'.'+v.slice(6,8);}

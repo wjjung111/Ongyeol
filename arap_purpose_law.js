@@ -12,15 +12,41 @@
  * 그 밖의 평가목적은 손대지 않는다. 토큰 치환 전 section XML 문자열에 쓴다.
  *   양식 두 가지: 토큰마다 런이 나뉜 것(토건 3종·집건 여러 호수 — 토큰 런 글자모양을 그대로 빌림) / 한 런 안에 다 있는 것(집건 단일)
  * 쓰는 곳: arap_toji_opinion.js(토건 3종), s3r86w8a.html buildEvalHwpxV2(집건 단일), arap_multi_hwpx.js(집건 여러 호수)
+ * 토건 자산재평가(2026-12-01, opt.style='toji' — 사용자 샘플 보고서 문구): 집건은 위 문장 그대로, 토건만 아래 세 곳을 바꾼다.
+ *   1. 목적: 「…으로서, {{재평가회사}}의 {{평가목적}} 목적을 위한 감정평가임.」(의뢰인 칸이 비면 「{{재평가회사}}의 」 없이)
+ *   2. 근거: 「본 감정평가는 {{근거법령}}·「감정평가 및 감정평가사에 관한 법률」·…」(외부감사법을 맨 앞에)
+ *   3. 1) 기준가치: 시장가치 문단 → {{공정가치문구}}(외부감사법 재무보고 목적 공정가치, GAAP 정의)
+ *   바뀐 글자는 모두 토큰 런 글자모양(토건 빨강 = 검토 색)
  */
 (function(g){
   var RE=/「상속세 및 증여세법」상\s*(?:<\/hp:t><\/hp:run><hp:run([^>]*)><hp:t>)?\{\{평가구분\}\}(?:<\/hp:t><\/hp:run><hp:run([^>]*)><hp:t>)?\s*재산에 대한\s*/g;
   var SEP='(?:<\\/hp:t><\\/hp:run><hp:run([^>]*)><hp:t>)?';
   var RE_LOAN=new RegExp('「상속세 및 증여세법」상\\s*'+SEP+'\\{\\{평가구분\\}\\}'+SEP+'\\s*재산에 대한\\s*'+SEP+'\\{\\{평가목적\\}\\}','g');
-  var VALUES={'근거법령':'「주식회사 등의 외부감사에 관한 법률」','재평가대상':'유형자산','담보목적':'담보'};
+  var FAIR='본건은 「주식회사 등의 외부감사에 관한 법률」에 따른 재무보고를 목적으로 하는 공정가치의 추정을 위한 감정평가인 바, "합리적인 판단력과 거래의사가 있는 독립된 당사자 사이의 거래에서 자산이 교환되거나 부채가 결제될 수 있는 금액(GAAP, 일반기업회계기준)"인 "공정가치"를 기준으로 하였음.';
+  var VALUES={'근거법령':'「주식회사 등의 외부감사에 관한 법률」','재평가대상':'유형자산','담보목적':'담보','공정가치문구':FAIR};
+  var RE_TOJI_AUDIT=new RegExp('「상속세 및 증여세법」상\\s*'+SEP+'\\{\\{평가구분\\}\\}'+SEP+'\\s*재산에 대한\\s*'+SEP+'\\{\\{평가목적\\}\\}'+SEP+'\\s*목적의 감정평가임','g');
+  var RE_BASIS=/<hp:run([^>]*)><hp:t>본 감정평가는 「감정평가 및 감정평가사에 관한 법률」/g;
+  var RE_VALUE=/<hp:run([^>]*)><hp:t>대상물건에 대한 감정평가액은 「감정평가에 관한 규칙」 제5조 제1항에 의거 [^<]*?시장가치를 기준으로 하되, 감정평가 목적 등을 고려하여 감정평가액을 결정하였음\.<\/hp:t>/g;
+  // 토건 자산재평가 — 목적·근거·기준가치 세 곳(opt.company = 의뢰인, 비면 「○○의 」 없이)
+  function auditToji(xml,opt){
+    var tok=(String(xml).match(/<hp:run([^>]*)><hp:t>\{\{평가구분\}\}/)||[])[1]||' charPrIDRef="0"';
+    var T='</hp:t></hp:run><hp:run'+tok+'><hp:t>';
+    var company=String(opt&&opt.company||'').trim();
+    xml=String(xml).replace(RE_TOJI_AUDIT,function(m,a,b,c,d){
+      var txt=b||d||a;var N=txt?'</hp:t></hp:run><hp:run'+txt+'><hp:t>':'';
+      if(!txt)return (company?'{{재평가회사}}의 ':'')+'{{평가목적}} 목적을 위한 감정평가임';
+      return (company?T+'{{재평가회사}}'+N+'의 ':'')+T+'{{평가목적}}'+N+' 목적을 위한 감정평가임';
+    });
+    xml=xml.replace(RE_BASIS,function(m,txt){
+      return '<hp:run'+txt+'><hp:t>본 감정평가는 </hp:t></hp:run><hp:run'+tok+'><hp:t>{{근거법령}}</hp:t></hp:run><hp:run'+txt+'><hp:t>·「감정평가 및 감정평가사에 관한 법률」';});
+    xml=xml.replace(RE_VALUE,function(){return '<hp:run'+tok+'><hp:t>{{공정가치문구}}</hp:t>';});
+    // 글자 수가 바뀐 두 문단은 줄배치 캐시(linesegarray)를 지워 한글이 다시 배치하게(문단 단위만 — 전역 제거 금지)
+    return xml.replace(/(\{\{(?:근거법령|공정가치문구)\}\}(?:(?!<\/hp:p>)[\s\S])*?)<hp:linesegarray>(?:(?!<\/hp:p>)[\s\S])*?<\/hp:linesegarray>(?=<\/hp:p>)/g,'$1');
+  }
   function isAudit(purpose){return /자산\s*재평가/.test(String(purpose||''));}
   function isLoan(purpose,category){return !isAudit(purpose)&&/담보/.test(String(purpose||'')+' '+String(category||''));}
-  function apply(xml,purpose,category){
+  function apply(xml,purpose,category,opt){
+    if(isAudit(purpose)&&opt&&opt.style==='toji')return auditToji(xml,opt);
     if(isLoan(purpose,category))return String(xml).replace(RE_LOAN,function(m,a,b,c){
       return c?'</hp:t></hp:run><hp:run'+c+'><hp:t>{{담보목적}}':'{{담보목적}}';});
     // 평가구분 빈칸 → 「상속세 및 증여세법」에 의한 {{평가목적}} 목적 (2026-11-20 사용자: 「상 재산에 대한」이 어색)
@@ -53,5 +79,5 @@
     return {purpose:NEW_TAX,category:c};}
   apply.fromCapture=fromCapture;g.arapPurposeFromCapture=fromCapture;
   g.arapPurposeDoc=purposeDoc;g.arapPurposeFixOv=fixOv;apply.fixOv=fixOv;apply.purposeDoc=purposeDoc;apply.otherUse=otherUse;
-  g.arapPurposeLaw=apply;apply.isAudit=isAudit;apply.isLoan=isLoan;apply.VALUES=VALUES;
+  g.arapPurposeLaw=apply;apply.isAudit=isAudit;apply.FAIR=FAIR;apply.isLoan=isLoan;apply.VALUES=VALUES;
 })(typeof window!=='undefined'?window:globalThis);
