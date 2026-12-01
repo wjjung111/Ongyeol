@@ -312,6 +312,15 @@
   .pst.ok{color:#166534;font-weight:600;} .pst.err{color:#dc2626;font-weight:600;}
   .fnote{font-size:11px;color:#475569;margin:5px 0 3px;}
   .del{color:#dc2626;cursor:pointer;font-weight:700;}
+  /* 건물 층 행 옮기기 — ⠿ 끌기 / ▲▼ 한 칸 */
+  .bld-ctl .bld-mv{cursor:grab;color:#9ca3af;padding:0 3px;font-size:14px;user-select:none;}
+  .bld-ctl .bld-up,.bld-ctl .bld-dn{cursor:pointer;color:#6b7280;font-size:10px;padding:0 2px;user-select:none;}
+  .bld-ctl .bld-up:hover,.bld-ctl .bld-dn:hover,.bld-ctl .bld-mv:hover{color:#2563eb;}
+  .bld-ctl .del{margin-left:4px;}
+  #bldBody tr:first-child .bld-up,#bldBody tr:last-child .bld-dn{visibility:hidden;}
+  #bldBody tr.bld-dragging{opacity:.45;}
+  #bldBody tr.bld-drop-above td{box-shadow:inset 0 2px 0 #2563eb;}
+  #bldBody tr.bld-drop-below td{box-shadow:inset 0 -2px 0 #2563eb;}
   /* 거래사례 머리글 — 끌어서 열 자리 옮기기(집합건물 사례 표와 같은 방식). 번호는 자리 순서대로 다시 매겨진다 */
   #tblTrade th.cdrag{cursor:grab;}
   #tblTrade th.cdrag:active{cursor:grabbing;}
@@ -1929,16 +1938,61 @@ function addBldRow(v){v=v||{};
     // 평가 — 일반/평가외(2026-12-01 사용자: 건물 일부 층만 평가). 칸에 data-k를 달지 않는다(저장·bldRows가 따로 읽음)
     +'<td><select class="bld-ev" title="평가외 = 이 층은 평가하지 않음(서류엔 단가 \'-\'·금액 「감정평가 외」, 건물가액·사정면적 합계에서 뺌)">'
     +'<option value="">일반</option><option value="평가외"'+(v['평가']==='평가외'?' selected':'')+'>평가외</option></select></td>'
-    +'<td><span class="del" title="삭제">✕</span></td>';
+    // 행 옮기기(2026-12-02 사용자: 동별로 모아 보려고) — ▲▼ 한 칸씩, ⠿ 잡고 끌어 놓기. 마지막 칸에 둔다(bldRows가 children[i]로 읽어 앞 칸을 늘리면 안 됨)
+    +'<td class="bld-ctl" style="white-space:nowrap"><span class="bld-mv" draggable="true" title="잡고 끌어서 옮기기">⠿</span>'
+    +'<span class="bld-up" title="위로">▲</span><span class="bld-dn" title="아래로">▼</span>'
+    +'<span class="del" title="삭제">✕</span></td>';
   tr.classList.toggle('bld-out',v['평가']==='평가외');
   tr.querySelector('.bld-ev').onchange=function(){tr.classList.toggle('bld-out',this.value==='평가외');sumBld();saveForm();renderBldCalc();etcSyncGubun();};
-  tr.querySelector('.del').onclick=function(){tr.remove();sumBld();saveForm();renderBldCalc();etcSyncGubun();};
+  // 지울 때 건물가액 탭 값(재조달원가·내용연수·묶음 = BLD_STATE[행번호])도 뒤 행을 한 칸씩 당긴다 — 안 당기면 아래 층 값이 한 칸씩 어긋난다
+  tr.querySelector('.del').onclick=function(){var i=bldRowIdx(tr);tr.remove();if(i>=0)bldStateRemove(i);sumBld();saveForm();renderBldCalc();etcSyncGubun();};
+  tr.querySelector('.bld-up').onclick=function(){var i=bldRowIdx(tr);if(i>0)bldMoveRow(i,i-1);};
+  tr.querySelector('.bld-dn').onclick=function(){var i=bldRowIdx(tr);bldMoveRow(i,i+1);};
+  bldDragWire(tr);
   tr.querySelectorAll('input').forEach(function(inp,ci){inp.addEventListener('input',function(){
     var k=BLD_COLS[ci];
     if(SAJ_MODE.bld==='share'&&(k==='연면적'||k==='지분'))recalcBldSaj(tr);
     sumBld();saveForm();renderBldCalc();});});
   document.getElementById('bldBody').appendChild(tr);
   applyBldSajMode();
+}
+// ── 건물 층 행 옮기기 ──
+// 대상물건 탭 표는 화면 순서 = 저장 순서. 건물가액 탭 값은 BLD_STATE[행번호]라 행을 옮기면 같이 옮겨야 한다.
+function bldTrs(){return Array.prototype.slice.call(document.querySelectorAll('#bldBody tr'));}
+function bldRowIdx(tr){return bldTrs().indexOf(tr);}
+// order[k] = 새 k번째 행이 원래 몇 번째 행이었는지. 숫자 키만 다시 매기고 _rMode 등 '_' 키는 그대로
+function bldStateReorder(order){
+  var s=window.BLD_STATE;if(!s)return;var old={};
+  Object.keys(s).forEach(function(k){if(/^\d+$/.test(k)){old[k]=s[k];delete s[k];}});
+  order.forEach(function(o,k){if(old[o]!=null)s[k]=old[o];});
+}
+function bldStateRemove(i){var n=bldTrs().length+1,order=[];for(var k=0;k<n;k++)if(k!==i)order.push(k);bldStateReorder(order);}
+function bldMoveRow(from,to){
+  var trs=bldTrs(),n=trs.length;
+  if(from<0||from>=n||to<0||to>=n||from===to)return;
+  var body=document.getElementById('bldBody'),tr=trs[from];
+  body.removeChild(tr);
+  var rest=bldTrs();body.insertBefore(tr,rest[to]||null);
+  var order=[];for(var k=0;k<n;k++)order.push(k);order.splice(from,1);order.splice(to,0,from);
+  bldStateReorder(order);
+  sumBld();saveForm();renderBldCalc();etcSyncGubun();
+}
+var BLD_DRAG=null;
+function bldDragWire(tr){
+  var h=tr.querySelector('.bld-mv');
+  h.addEventListener('dragstart',function(e){BLD_DRAG=tr;tr.classList.add('bld-dragging');
+    try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','bld');e.dataTransfer.setDragImage(tr,10,10);}catch(_){}});
+  h.addEventListener('dragend',function(){BLD_DRAG=null;tr.classList.remove('bld-dragging');
+    bldTrs().forEach(function(t){t.classList.remove('bld-drop-above','bld-drop-below');});});
+  tr.addEventListener('dragover',function(e){if(!BLD_DRAG||BLD_DRAG===tr)return;e.preventDefault();
+    var r=tr.getBoundingClientRect(),above=e.clientY<r.top+r.height/2;
+    tr.classList.toggle('bld-drop-above',above);tr.classList.toggle('bld-drop-below',!above);});
+  tr.addEventListener('dragleave',function(){tr.classList.remove('bld-drop-above','bld-drop-below');});
+  tr.addEventListener('drop',function(e){if(!BLD_DRAG||BLD_DRAG===tr)return;e.preventDefault();
+    var r=tr.getBoundingClientRect(),above=e.clientY<r.top+r.height/2;
+    var from=bldRowIdx(BLD_DRAG),at=bldRowIdx(tr);tr.classList.remove('bld-drop-above','bld-drop-below');
+    var to=above?at:at+1;if(from<to)to--;   // 내가 빠진 자리만큼 한 칸 당겨진다
+    BLD_DRAG=null;bldMoveRow(from,to);});
 }
 function bldEv(tr){var e=tr.querySelector('select.bld-ev');return e?e.value:'';}
 function bldIsOut(r){return !!r&&r['평가']==='평가외';}
