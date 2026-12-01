@@ -440,7 +440,7 @@ function statementRows(){
   // 아래에 층별 행(용도·층·면적·단가·금액·비고, 3행씩)만 이어 붙인다. 동이 여럿이면 동마다 머리행.
   var floors=(typeof floorsText==='function')?floorsText():'';
   var road=cgVal('bt_roadAddr').trim()||String(land.roadAddr||'').trim();   // 칸이 비면 토지 조회 때 받은 도로명주소
-  var groups=[];br.rows.filter(function(r){return r.size>0;}).forEach(function(r){
+  var groups=[];br.rows.filter(function(r){return r.size>0||r.out;}).forEach(function(r){   // 평가외 층도 명세표엔 면적·「감정평가 외」로 남김(2026-12-01)
     var dong=String(r.data['동']||'').trim(),g=groups.find(function(x){return x.dong===dong;});
     if(!g){g={dong:dong,rows:[]};groups.push(g);}g.rows.push(r);});
   var marks='가나다라마바사아자차카타파하';
@@ -466,20 +466,26 @@ function statementRows(){
       '명세_공부면적':null,'명세_사정면적':null,'명세_단가':null,'명세_평가액':0,'명세_비고':'',header:true});
     // 층별 비고는 원가법 근거 두 줄: 재조달원가 / × 잔존연수/내용연수
     var noteOf=function(r){return r.data['비고']||[won(r.reCost),'× '+r.remaining+'/'+r.life].join('\n');};
+    // 평가외 층 — 단가 '-', 금액 「감정평가 외」(토지 평가외 줄과 같은 모양), 사정면적 칸엔 그 층 면적
+    var outRow=function(r,label,use){return {'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':use||'','명세_지역구조':label,'명세_공부면적':(r.gongbu||r.outSize),'명세_사정면적':r.outSize,'명세_단가':'-','명세_평가액':0,'명세_비고':'',out:true,minRows:3};};
     if(useReg){var hd=rows[rows.length-1];
       if(reg.struct.length)hd['명세_지역구조']=reg.struct.map(function(l){return l.replace(/\s+(?=\d+\s*층$)/,'\n');}).join('\n');   // 층수는 따로 한 줄(등기처럼 지붕 / 4층)
       if(reg.use)hd['명세_지목용도']=reg.use;
       // 같은 층이 대장에서 여러 줄(용도별)이어도 단가가 같으면 등기처럼 한 줄로 합친다. 단가가 다르면 층 표시를 달고 줄마다.
-      reg.floors.forEach(function(f){var rs=f.rows;
+      reg.floors.forEach(function(f){var rs=f.rows.filter(function(r){return !r.out;}),ro=f.rows.filter(function(r){return r.out;});
+        if(!rs.length&&ro.length){ro.forEach(function(r){var x=outRow(r,f.label,'');if(ro.length===1)x['명세_공부면적']=num(f.area)||x['명세_공부면적'];rows.push(x);});return;}
         if(!rs.length){rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':'','명세_지역구조':f.label,'명세_공부면적':num(f.area),'명세_사정면적':num(f.area),'명세_단가':null,'명세_평가액':0,'명세_비고':'',minRows:3});return;}
         var one=rs.every(function(r){return r.apply===rs[0].apply&&noteOf(r)===noteOf(rs[0]);});
-        if(one)rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':'','명세_지역구조':f.label,'명세_공부면적':num(f.area),
+        // 같은 층에 평가외 줄이 섞이면 평가하는 줄의 공부면적은 그 줄들 면적만(층 전체 면적은 평가외 줄과 나눠 적음)
+        if(one)rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':ro.length?(rs[0].data['용도']||''):'','명세_지역구조':f.label,'명세_공부면적':ro.length?Math.round(rs.reduce(function(a,r){return a+(r.gongbu||r.size);},0)*1e4)/1e4:num(f.area),
           '명세_사정면적':Math.round(rs.reduce(function(a,r){return a+r.size;},0)*1e4)/1e4,'명세_단가':rs[0].apply,'명세_평가액':rs.reduce(function(a,r){return a+r.total;},0),'명세_비고':noteOf(rs[0]),minRows:3});
         else rs.forEach(function(r){rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':'','명세_지역구조':f.label,'명세_공부면적':(r.gongbu||r.size),
-          '명세_사정면적':r.size,'명세_단가':r.apply,'명세_평가액':r.total,'명세_비고':noteOf(r),minRows:3});});});
-      extra.forEach(function(r){rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':r.data['용도']||'','명세_지역구조':r.data['층별']||'','명세_공부면적':(r.gongbu||r.size),'명세_사정면적':r.size,'명세_단가':r.apply,'명세_평가액':r.total,'명세_비고':noteOf(r),minRows:3});});
+          '명세_사정면적':r.size,'명세_단가':r.apply,'명세_평가액':r.total,'명세_비고':noteOf(r),minRows:3});});
+        ro.forEach(function(r){rows.push(outRow(r,f.label,r.data['용도']||''));});});   // 같은 층의 평가외 줄은 평가하는 줄 뒤에 따로
+      extra.forEach(function(r){if(r.out){rows.push(outRow(r,r.data['층별']||'',r.data['용도']||''));return;}rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':r.data['용도']||'','명세_지역구조':r.data['층별']||'','명세_공부면적':(r.gongbu||r.size),'명세_사정면적':r.size,'명세_단가':r.apply,'명세_평가액':r.total,'명세_비고':noteOf(r),minRows:3});});
       return;}
     g.rows.forEach(function(r){var d=r.data;
+      if(r.out){rows.push(outRow(r,d['층별']||'',d['용도']||''));return;}
       var note=noteOf(r);
       rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':d['용도']||'','명세_지역구조':d['층별']||'','명세_공부면적':(r.gongbu||r.size),'명세_사정면적':r.size,'명세_단가':r.apply,'명세_평가액':r.total,'명세_비고':note,minRows:3});});   // 층별 행은 3행씩(값·비고 둘째 줄·빈 줄) — 발송 양식 간격
   });

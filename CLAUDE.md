@@ -118,6 +118,7 @@
 | 토건 명세표 묶음(나눈 필지·용도지역별 일단지) | 셀 글자(┌│└·<>)로 그리지 말 것 — 사정면적 H열 「왼쪽 대괄호」 도형(`bracketXml`) |
 | 토건 표준지 시점수정치 | `jb_factor` 직접 읽지 말고 `stdTimeOf(j)` — 표준지 둘 이상이면 표준지별(`STDS[j].jb`), 비면 `jb_factor` |
 | 토건 개별요인 | 지대별 칸 수가 다름(`FAC_SLOTS`·`facProduct(arr,지대)`) — 저장은 6칸 그대로 |
+| 토건 건물 층 줄(`BLD_RESULT.rows`)을 쓰는 곳 | 평가외 층(`r.out`, `size` 0·면적은 `outSize`)이 섞여 있음 — 산출·합계는 `!r.out`만, 명세표처럼 남길 땐 단가 '-'·금액 「감정평가 외」. 층 표 「평가」 값은 `BLD_COLS` 밖(`bldEv`·`bldIsOut`) |
 | 토건 토지 결정단가·토지가액을 서류에 쓸 때 | `GONGSI_RESULT` 줄 단가 말고 `landDecided(row)`·`landUnitDoc()`·`LAND_FINAL` — 2-2 탭 가중평균(`LAND_DECIDED`)을 켜면 공시지가기준법 단가와 다름 |
 
 ## 6. hwpx 템플릿·엔진
