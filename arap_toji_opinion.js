@@ -116,6 +116,35 @@ function plainTradeCols(tbl){
     if(best!=null)runs.forEach(function(r){r.setAttribute('charPrIDRef',best);});
   });
 }
+// 거래사례 표 맨 오른쪽 열은 오른쪽 선이 없는 테두리(양식: 안쪽 칸 9 ↔ 끝 칸 13 등)인데, 양식의 용도지역·지목 행은
+// 끝 칸도 안쪽 테두리(오른쪽 선 있음)라 문서에서 #3·#6 칸 오른쪽에 선이 튀어나왔다(2026-12-01 요청).
+// 표마다 '안쪽 칸 테두리 → 끝 칸 테두리' 짝을 행 다수결로 읽어 두었다가(열 늘리기·지우기 전),
+// 마지막에 행마다 끝 칸은 끝 테두리로, 나머지 사례 칸은 안쪽 테두리로 맞춘다(4열로 늘린 표·2건만 남은 표도 같이 바로잡힘).
+function tradeEdgeMap(tbl){
+  var votes={};
+  children(tbl,'tr').forEach(function(tr){
+    var cells=children(tr,'tc');if(cells.length<3)return;
+    var inner=cells[cells.length-2].getAttribute('borderFillIDRef'),edge=cells[cells.length-1].getAttribute('borderFillIDRef');
+    if(inner===edge)return;
+    var v=votes[inner]=votes[inner]||{};v[edge]=(v[edge]||0)+1;
+  });
+  var toEdge={},toInner={};
+  Object.keys(votes).forEach(function(inner){
+    var best=null;Object.keys(votes[inner]).forEach(function(e){if(best==null||votes[inner][e]>votes[inner][best])best=e;});
+    toEdge[inner]=best;toInner[best]=inner;
+  });
+  return {toEdge:toEdge,toInner:toInner};
+}
+function fixTradeEdges(tbl,m){
+  children(tbl,'tr').forEach(function(tr){
+    var cells=children(tr,'tc');
+    cells.forEach(function(tc,i){
+      if(!i)return;                                  // 항목 이름 칸은 그대로
+      var bf=tc.getAttribute('borderFillIDRef'),want=i===cells.length-1?m.toEdge[bf]:m.toInner[bf];
+      if(want)tc.setAttribute('borderFillIDRef',want);
+    });
+  });
+}
 // 거래시점에 이미 내용연수를 넘긴 사례(경과연수 ≥ 내용연수) — 잔존연수를 관찰감가로 직접 정하게 되는 경우.
 // 의견서 거래사례 표에서 그 사례의 건물 감가 관련 칸을 빨간 글씨로 내보내 눈에 띄게 한다.
 function overAged(c){
@@ -972,7 +1001,7 @@ function opinionXml(xml,data){
     for(var g=0;g<groups;g++){
       var table=descendants(target,'tbl')[0],map={},items=data.trades.slice(g*per,(g+1)*per);
       table.setAttribute('id',String(1900000000+state.seq++));
-      var cols=Math.max(3,items.length);
+      var cols=Math.max(3,items.length),edges=tradeEdgeMap(table);
       if(cols>3)addTradeCols(table,cols);
       for(var c=0;c<cols;c++){
         var item=items[c];
@@ -983,6 +1012,7 @@ function opinionXml(xml,data){
       }
       scope(table,map,state);
       if(items.length)dropCols(table,items.length+1);   // 사례가 없는 뒤쪽 열은 빈칸으로 두지 않고 지운다
+      fixTradeEdges(table,edges);                       // 맨 오른쪽 열만 오른쪽 선 없이(용도지역·지목 행 포함)
       var next=target.nextSibling;
       clearLines(target);target=next;
     }
