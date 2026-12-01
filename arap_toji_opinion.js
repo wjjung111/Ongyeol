@@ -234,7 +234,9 @@ function buildingMaps(rows){
       // 물건 표는 공부(연)면적과 사정면적을 나란히 적는다
       '건물_면적':area(g.rows.reduce(function(s,r){return s+(r.gongbu!=null?r.gongbu:r.size);},0)),
       '건물_사정면적':area(g.rows.reduce(function(s,r){return s+r.size;},0)),
-      '건물_승인일':docDot(val('bt_useApr')),'건물_비고':'-',   // 비고는 비워두지 않고 '-'
+      // 비고는 비워두지 않고 '-' — 평가외 층이 있으면 「일부 감정평가 외(면적)」(2026-12-01, 토지 나눈 필지 비고와 같은 말)
+      '건물_승인일':docDot(val('bt_useApr')),'건물_비고':(function(){var o=g.rows.filter(function(r){return r.out;});if(!o.length)return '-';
+        var a=o.reduce(function(s,r){return s+(r.outSize||0);},0);return (o.length===g.rows.length?'감정평가 외':'일부 감정평가 외')+(a&&o.length<g.rows.length?'('+area(a)+'㎡)':'');})(),
       // 도로명주소 — 건물만 양식의 소재지 칸(지번 아래 [도로명주소] 줄). 칸이 비면 토지 조회 때 받은 값(명세표와 같은 규칙)
       '건물_도로명':bldRoad()};
   });
@@ -249,14 +251,14 @@ function bldOnly(){return typeof BLD_ONLY!=='undefined'&&!!BLD_ONLY;}
 // 건물만 평가(토지건물.html BLD_ONLY) — 토지 계산(공시지가·거래사례·그 밖의 요인) 없이 건물 원가법만으로 의견서 자료를 만든다.
 // 양식(템플릿/건물 의견서(산출근거) 템플릿.hwpx)에는 토지 토큰이 없다. 감정평가액 = 건물가액.
 function bldOnlyData(br){
-  if(!(br.rows||[]).length)throw new Error('건물평가 탭에서 건물 층별 목록(건축물대장)과 재조달원가를 먼저 입력해 주세요.');
+  if(!(br.rows||[]).filter(function(r){return !r.out;}).length)throw new Error('건물평가 탭에서 건물 층별 목록(건축물대장)과 재조달원가를 먼저 입력해 주세요(모든 층이 평가외면 평가할 층이 없습니다).');
   var m={
     '소재지_동':dongAddr(),'인근위치설명':nearPlace(val('op_location'))||'[인근 위치 기입]','지대':val('g_daegu'),
     '평가구분':val('ov_kind'),'평가목적':tojiPurpose(),'기준시점':docDot(val('base_gijun')),'조사기간':docDot(val('base_josa')),
     '건물_합계면적':area(br.size),'건물가액':money(br.total),'감정평가액':money(br.total)
   };
   return {global:m,detail:m,parcels:[],subject:[],landGroup:false,landOnly:false,bldOnly:true,bldRoad:bldRoad(),standards:[],
-    buildings:buildingMaps(br.rows||[]),appraisals:[],floors:(br.rows||[]).map(floorMap),newCosts:newCostMaps(),trades:[],
+    buildings:buildingMaps(br.rows||[]),appraisals:[],floors:(br.rows||[]).filter(function(r){return !r.out;}).map(floorMap),newCosts:newCostMaps(),trades:[],
     tradeNote:'',observed:!!br.observed,
     etcItems:Array.isArray(window.ETC_ITEMS)?window.ETC_ITEMS.map(function(s){return {text:text(s).trim(),user:typeof etcIsUser==='function'&&etcIsUser(s)};}).filter(function(x){return x.text;}):null};
 }
@@ -464,7 +466,7 @@ function opinionData(){
   var LD=window.LAND_DECIDED;
   return {landWeight:LD?{wa:LD.wa,wb:LD.wb,t1:LD.texts&&LD.texts.t1,t2:LD.texts&&LD.texts.t2}:null,global:m,detail:detail,etcDaegu:etcDaegu,etcBlocks:etcBlocks,daeguBlocks:daeguBlocks,etcRows:etcRows,gaTimes:gaTimes,parcels:parcels,parcelsGa:parcelsGa,subject:subject,landGroup:group,groupRun:groupRun,parcelRuns:parcelRuns,zoneRuns:zoneRuns,landOnly:typeof LAND_ONLY!=='undefined'&&!!LAND_ONLY,standards:standards,buildings:buildingMaps(br.rows||[]),
     appraisals:APPRS.map(function(a,i){return {a:a,i:i};}).filter(function(x){return apprHasData(x.a)&&!opHid('a',x.i);})
-      .map(function(x){return appraisalMap(Object.assign({},x.a,{no:aNo(x.i)}));}),floors:(br.rows||[]).map(floorMap),newCosts:newCostMaps(),
+      .map(function(x){return appraisalMap(Object.assign({},x.a,{no:aNo(x.i)}));}),floors:(br.rows||[]).filter(function(r){return !r.out;}).map(floorMap),newCosts:newCostMaps(),
     trades:TRADES.map(function(c,i){return {data:c,index:i,no:tNo(i)};}).filter(function(x){return !opHid('t',x.index);}),stdSajeong:etc.stdSajeong,stdArea:etc.stdArea,
     // 거래사례 표 아래 한 줄 메모(관찰감가법 적용 설명 등) — 비어 있으면 아무것도 넣지 않는다
     tradeNote:text(val('g_tradeNote')).trim(),

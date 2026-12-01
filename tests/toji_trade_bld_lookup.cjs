@@ -103,7 +103,11 @@ const row=a=>a.join('\t');
       return {chk:!!TRADES[1]._chk,ok:document.querySelectorAll('#tblTrade .chk-ok').length};});
     assert.deepEqual(rt,{chk:true,ok:3});
     await page.locator('#tblTrade .loc-w input').nth(1).fill('독산동 195-15');
-    assert.equal(await page.evaluate(()=>!!TRADES[1]._chk),false);
+    // 2026-12-01 결과는 버리되 「🔄 바꾼 소재지로 조회」 버튼이 남게 stale 표시만 둔다(전엔 통째로 지워 버튼이 사라짐)
+    assert.deepEqual(await page.evaluate(()=>TRADES[1]._chk),{stale:true});
+    assert.equal(await page.evaluate(()=>document.querySelectorAll('#tblTrade .chk-s button').length),1,'바꾼 소재지로 조회 버튼');
+    assert.equal(await page.evaluate(()=>chkDiffs(TRADES[1]).length),0,'버린 결과로는 대조하지 않음');
+    await page.evaluate(()=>{delete TRADES[1]._chk;renderTrade();});
     // ⑦ 검색이 다른 지번을 집으면 대장을 붙이지 않고 실패 표시
     await page.evaluate(()=>{TRADES.push({loc:'독산동 999-9',bldA:'50'});renderTrade();});
     await page.evaluate(()=>tradeLookup([3]));
