@@ -5175,7 +5175,7 @@ function App(){
   const bakRow=c=>{
     if(bakOpen!==c.kind+":"+c.id)return null;
     const vs=window.ArapCaseBak.versions(bakPre(c.kind),c.id);
-    return <tr className="bak-row"><td colSpan={4} style={{...S.td,background:"#f8fafc",textAlign:"left"}}>
+    return <tr className="bak-row"><td colSpan={5} style={{...S.td,background:"#f8fafc",textAlign:"left"}}>
       <div style={{fontSize:11,color:"#64748b",marginBottom:4}}>↺ {c.id} 이전 버전 — 다른 내용으로 덮어쓰기 직전·사례나 칸이 크게 줄기 직전·5분마다 자동 보관 (건마다 최근 {window.ArapCaseBak.MAX}개)</div>
       {vs.map(v=><div key={v.k} style={{display:"flex",gap:10,alignItems:"center",padding:"2px 0",fontSize:12}}>
         <span style={{minWidth:150,whiteSpace:"nowrap"}}>{fmtWhen(v.t)}</span><span style={{flex:1}}>{v.summary}</span>
@@ -5339,12 +5339,13 @@ function App(){
     {showList&&(<div style={{background:"#fff",border:`1px solid ${C.bdr}`,borderRadius:6,padding:12,marginBottom:8,maxHeight:460,overflowY:"auto"}}>
       {allCases.length===0?<div style={{color:"#999",fontSize:12,textAlign:"center",padding:16}}>저장된 평가서가 없습니다.</div>:
       <table style={S.tbl}><thead><tr>
-        <th style={S.th}>접수번호</th><th style={S.th}>물건</th><th style={S.th}>최근 수정</th><th style={{...S.th,width:"1%"}}>작업</th>
+        <th style={S.th}>접수번호</th><th style={S.th}>물건</th><th style={S.th}>의뢰인</th><th style={S.th}>최근 수정</th><th style={{...S.th,width:"1%"}}>작업</th>
       </tr></thead><tbody>
         {allCases.map(c=>(<React.Fragment key={c.kind+":"+c.id}>
           <tr style={{background:c.kind===MY&&c.id===currentId?"#eff6ff":"#fff"}}>
             <td style={{...S.td,fontWeight:700,color:C.acc,whiteSpace:"nowrap"}}><span className="kind-tag" title={KIND_NAME[c.kind]+" 호수 건"} style={{display:"inline-block",fontSize:10,fontWeight:700,padding:"1px 5px",borderRadius:4,marginRight:5,background:c.kind==="multi"?"#fef3c7":"#e0f2fe",color:c.kind==="multi"?"#92400e":"#075985"}}>{KIND_NAME[c.kind]}</span>{c.id}{String(c.id).startsWith("SAMPLE-")&&<span style={{color:"#7c3aed",fontWeight:600}}> (샘플)</span>}</td>
             <td style={S.tdL}>{c.label?.replace(c.id,"").trim()||"-"}</td>
+            <td className="cl-client" style={S.td}>{railMeta(c.kind,c).client||"-"}</td>
             <td style={S.td}>{c.updated?new Date(c.updated).toLocaleDateString("ko-KR")+" "+new Date(c.updated).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"}):"-"}</td>
             <td style={{...S.td,whiteSpace:"nowrap"}}>
               <button style={{...S.btn,...BTN.p,fontSize:11,padding:"3px 10px",marginRight:4}} title={c.kind===MY?"":KIND_NAME[c.kind]+" 호수 화면으로 넘어가 엽니다"} onClick={()=>caseOp(c.kind,"open",c.id)}>열기</button>
@@ -8925,7 +8926,7 @@ function App(){
   const bakRow=c=>{
     if(bakOpen!==c.kind+":"+c.id)return null;
     const vs=window.ArapCaseBak.versions(bakPre(c.kind),c.id);
-    return <tr className="bak-row"><td colSpan={4} style={{...S.td,background:"#f8fafc",textAlign:"left"}}>
+    return <tr className="bak-row"><td colSpan={5} style={{...S.td,background:"#f8fafc",textAlign:"left"}}>
       <div style={{fontSize:11,color:"#64748b",marginBottom:4}}>↺ {c.id} 이전 버전 — 다른 내용으로 덮어쓰기 직전·사례나 칸이 크게 줄기 직전·5분마다 자동 보관 (건마다 최근 {window.ArapCaseBak.MAX}개)</div>
       {vs.map(v=><div key={v.k} style={{display:"flex",gap:10,alignItems:"center",padding:"2px 0",fontSize:12}}>
         <span style={{minWidth:150,whiteSpace:"nowrap"}}>{fmtWhen(v.t)}</span><span style={{flex:1}}>{v.summary}</span>
@@ -9080,12 +9081,13 @@ function App(){
     {showList&&(<div style={{background:"#fff",border:`1px solid ${C.bdr}`,borderRadius:6,padding:12,marginBottom:8,maxHeight:460,overflowY:"auto"}}>
       {allCases.length===0?<div style={{color:"#999",fontSize:12,textAlign:"center",padding:16}}>저장된 평가서가 없습니다.</div>:
       <table style={S.tbl}><thead><tr>
-        <th style={S.th}>접수번호</th><th style={S.th}>물건</th><th style={S.th}>최근 수정</th><th style={{...S.th,width:"1%"}}>작업</th>
+        <th style={S.th}>접수번호</th><th style={S.th}>물건</th><th style={S.th}>의뢰인</th><th style={S.th}>최근 수정</th><th style={{...S.th,width:"1%"}}>작업</th>
       </tr></thead><tbody>
         {allCases.map(c=>(<React.Fragment key={c.kind+":"+c.id}>
           <tr style={{background:c.kind===MY&&c.id===currentId?"#eff6ff":"#fff"}}>
             <td style={{...S.td,fontWeight:700,color:C.acc,whiteSpace:"nowrap"}}><span className="kind-tag" title={KIND_NAME[c.kind]+" 호수 건"} style={{display:"inline-block",fontSize:10,fontWeight:700,padding:"1px 5px",borderRadius:4,marginRight:5,background:c.kind==="multi"?"#fef3c7":"#e0f2fe",color:c.kind==="multi"?"#92400e":"#075985"}}>{KIND_NAME[c.kind]}</span>{c.id}{String(c.id).startsWith("SAMPLE-")&&<span style={{color:"#7c3aed",fontWeight:600}}> (샘플)</span>}</td>
             <td style={S.tdL}>{c.label?.replace(c.id,"").trim()||"-"}</td>
+            <td className="cl-client" style={S.td}>{railMeta(c.kind,c).client||"-"}</td>
             <td style={S.td}>{c.updated?new Date(c.updated).toLocaleDateString("ko-KR")+" "+new Date(c.updated).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"}):"-"}</td>
             <td style={{...S.td,whiteSpace:"nowrap"}}>
               <button style={{...S.btn,background:C.acc,color:"#fff",fontSize:11,padding:"3px 10px",marginRight:4}} title={c.kind===MY?"":KIND_NAME[c.kind]+" 호수 화면으로 넘어가 엽니다"} onClick={()=>caseOp(c.kind,"open",c.id)}>열기</button>
