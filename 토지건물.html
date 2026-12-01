@@ -318,9 +318,9 @@
   .bld-ctl .bld-up:hover,.bld-ctl .bld-dn:hover,.bld-ctl .bld-mv:hover{color:#2563eb;}
   .bld-ctl .del{margin-left:4px;}
   #bldBody tr:first-child .bld-up,#bldBody tr:last-child .bld-dn{visibility:hidden;}
-  #bldBody tr.bld-dragging{opacity:.45;}
-  #bldBody tr.bld-drop-above td{box-shadow:inset 0 2px 0 #2563eb;}
-  #bldBody tr.bld-drop-below td{box-shadow:inset 0 -2px 0 #2563eb;}
+  #bldBody tr.bld-dragging,#stdTbl tr.bld-dragging{opacity:.45;}
+  #bldBody tr.bld-drop-above td,#stdTbl tr.bld-drop-above td{box-shadow:inset 0 2px 0 #2563eb;}
+  #bldBody tr.bld-drop-below td,#stdTbl tr.bld-drop-below td{box-shadow:inset 0 -2px 0 #2563eb;}
   /* 거래사례 머리글 — 끌어서 열 자리 옮기기(집합건물 사례 표와 같은 방식). 번호는 자리 순서대로 다시 매겨진다 */
   #tblTrade th.cdrag{cursor:grab;}
   #tblTrade th.cdrag:active{cursor:grabbing;}
@@ -1886,11 +1886,15 @@ function landTextChanged(){calcGongsi();saveForm();sd();try{renderGjs();}catch(e
 function renderStds(){
   var h='<tr><th title="이 평가에 쓸 표준지만 체크 — 하나만 체크하면 사례 선정에서 표준지를 따로 고르지 않고 그 표준지로 자동">선택</th><th>일련<br>번호</th>'+STD_COLS.map(function(c){return '<th>'+(c==='면적'?'면적(㎡)':c==='공시지가'?'공시지가<br>(원/㎡)':c)+'</th>';}).join('')+'<th></th></tr>';
   STDS.forEach(function(S,j){
-    h+='<tr'+(S.off?' class="std-off"':'')+'><td class="jud-c"><input type="checkbox" aria-label="표준지 '+String.fromCharCode(65+j)+' 선택"'+(S.off?'':' checked')+' onchange="togStd('+j+',this.checked)"></td><td>'+String.fromCharCode(65+j)+'</td>'+STD_COLS.map(function(c){
+    h+='<tr data-j="'+j+'"'+(S.off?' class="std-off"':'')+'><td class="jud-c"><input type="checkbox" aria-label="표준지 '+String.fromCharCode(65+j)+' 선택"'+(S.off?'':' checked')+' onchange="togStd('+j+',this.checked)"></td><td>'+String.fromCharCode(65+j)+'</td>'+STD_COLS.map(function(c){
       return '<td><input value="'+esc(S[c])+'" oninput="STDS['+j+'][\''+c+'\']=this.value;calcGongsi();saveForm();"></td>';}).join('')
-      +'<td><span class="del" title="표준지 삭제" onclick="delStd('+j+')">✕</span></td></tr>';
+      +'<td class="bld-ctl" style="white-space:nowrap"><span class="bld-mv" draggable="true" title="잡고 끌어서 옮기기">⠿</span>'
+      +'<span class="bld-up" title="위로"'+(j>0?' onclick="moveStd('+j+','+(j-1)+')"':' style="visibility:hidden"')+'>▲</span>'
+      +'<span class="bld-dn" title="아래로"'+(j<STDS.length-1?' onclick="moveStd('+j+','+(j+1)+')"':' style="visibility:hidden"')+'>▼</span>'
+      +'<span class="del" title="표준지 삭제" onclick="delStd('+j+')">✕</span></td></tr>';
   });
   document.getElementById('stdTbl').innerHTML=h;
+  stdDragWire();
   renderEtcStd();renderDaeguStd();
 }
 // 그 밖의 요인 비교표준지 드롭다운 — 고른 값(ETC.std)을 다시 그려도 유지. 안 골랐으면 본건 첫 필지의 적용 표준지
@@ -1919,11 +1923,41 @@ function delStd(j){
   if(STDS.length<=1){alert('마지막 표준지는 지울 수 없습니다.');return;}
   STDS.splice(j,1);
   // 지운 표준지 뒤의 것을 가리키던 선택은 한 칸 당겨 같은 표준지를 가리키게(지운 것을 가리켰으면 A로)
-  var fix=function(v){v=v||0;return v>j?v-1:(v===j?0:v);};
-  LANDS.forEach(function(L){L.stdIdx=fix(L.stdIdx);});
-  if(ETC.std!=null)ETC.std=fix(ETC.std);
-  TRADES.concat(APPRS).forEach(function(c){if(c&&c.etcMem&&c.etcMem.std!=null)c.etcMem.std=fix(c.etcMem.std);});
+  stdRemap(function(v){return v>j?v-1:(v===j?0:v);},j);
   renderStds();renderLands();renderTrade();renderAppr();calcGongsi();saveForm();
+}
+// 표준지 번호(A=0, B=1 …)를 가리키는 곳을 모두 새 번호로 — 필지·구역의 적용 표준지, 그 밖의 요인 비교표준지,
+// 사례별 그 밖의 요인 기억(etcMem.std, 표준지별 etcMemBy[번호]). 표준지 자체 값(jb·daegu·etcCid·etcOvr 등)은 STDS 객체를 따라간다.
+// gone = 지운 표준지 번호(그 표준지 기억은 버림)
+function stdRemap(fix,gone){
+  var f=function(v){return fix(+v||0);};
+  LANDS.forEach(function(L){if(L)L.stdIdx=f(L.stdIdx);});
+  GZONES.forEach(function(Z){if(Z)Z.stdIdx=f(Z.stdIdx);});
+  if(ETC.std!=null)ETC.std=f(ETC.std);
+  TRADES.concat(APPRS).forEach(function(c){if(!c)return;
+    if(c.etcMem&&c.etcMem.std!=null)c.etcMem.std=f(c.etcMem.std);
+    if(c.etcMemBy){var nb={};Object.keys(c.etcMemBy).forEach(function(k){if(gone!=null&&+k===gone)return;nb[f(k)]=c.etcMemBy[k];});c.etcMemBy=nb;}});
+}
+// 표준지 행 옮기기(2026-12-02 사용자: 「표준지도 행 옮길 수 있게」) — 일련번호 A·B·C는 표 순서대로 다시 매겨지고, 그 표준지를 쓰던 필지·사례 연결은 따라간다
+function moveStd(from,to){
+  var n=STDS.length;if(from<0||from>=n||to<0||to>=n||from===to)return;
+  var S=STDS.splice(from,1)[0];STDS.splice(to,0,S);
+  var order=STDS.map(function(_,k){return k;});order.splice(from,1);order.splice(to,0,from);   // order[새번호] = 옛번호
+  var inv={};order.forEach(function(o,k){inv[o]=k;});
+  stdRemap(function(v){return inv[v]!=null?inv[v]:v;});
+  renderStds();renderLands();renderTrade();renderAppr();calcGongsi();saveForm();
+}
+var STD_DRAG=null;
+function stdDragWire(){
+  document.querySelectorAll('#stdTbl tr[data-j]').forEach(function(tr){var j=+tr.dataset.j,h=tr.querySelector('.bld-mv');if(!h)return;
+    h.addEventListener('dragstart',function(e){STD_DRAG=j;tr.classList.add('bld-dragging');try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','std');e.dataTransfer.setDragImage(tr,10,10);}catch(_){}});
+    h.addEventListener('dragend',function(){STD_DRAG=null;document.querySelectorAll('#stdTbl tr').forEach(function(t){t.classList.remove('bld-dragging','bld-drop-above','bld-drop-below');});});
+    tr.addEventListener('dragover',function(e){if(STD_DRAG==null||STD_DRAG===j)return;e.preventDefault();
+      var r=tr.getBoundingClientRect(),above=e.clientY<r.top+r.height/2;tr.classList.toggle('bld-drop-above',above);tr.classList.toggle('bld-drop-below',!above);});
+    tr.addEventListener('dragleave',function(){tr.classList.remove('bld-drop-above','bld-drop-below');});
+    tr.addEventListener('drop',function(e){if(STD_DRAG==null||STD_DRAG===j)return;e.preventDefault();
+      var r=tr.getBoundingClientRect(),above=e.clientY<r.top+r.height/2,from=STD_DRAG,to=above?j:j+1;if(from<to)to--;
+      STD_DRAG=null;moveStd(from,to);});});
 }
 
 // ── 건물 층별 (동 칼럼 추가) ──
