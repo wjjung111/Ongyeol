@@ -43,7 +43,7 @@ const outDir=process.env.TOJI_OUT||'';
     gaCap1:document.querySelector('#tblGaFactorsMore .fac-cap').textContent}));
   const hA=await heads('#tblGaebyeol'),hB=await heads('#tblGaebyeol_1'),gB=await heads('#tblGaFactors_1');
   console.log('① 표',ui,hA,hB,gB);
-  assert.equal(ui.cap0,'표준지 A — 공업지대');assert.equal(ui.cap1,'표준지 B — 임야지대');assert.equal(ui.gaCap1,'표준지 B — 임야지대');
+  assert.equal(ui.cap0,'표준지 A — 공업지대');assert.equal(ui.cap1,'표준지 B — 임야지대');assert.equal(ui.gaCap1,'본건 기호 2 — 임야지대 조건');   // 거래사례는 본건과 비교 — 제목도 본건 기호(2026-12-02)
   assert.deepEqual(hA,['일련번호','비교표준지','가로','접근','환경','획지','행정','기타','계']);
   assert.deepEqual(hB,['일련번호','비교표준지','접근','자연','행정','기타','계']);
   assert.deepEqual(gB,['일련번호','사례','접근','자연','행정','기타','계']);
