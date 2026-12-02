@@ -1718,7 +1718,6 @@ function togStd(j,on){
   if(!stdMulti()){
     var k=stdAct()[0],A=STDS[k]||{};
     var er=etcRefById(A.etcCid);if(er){ETC={type:er.type,idx:er.idx,std:k};}
-    var gi=tradeIdxById(A.gaCid);if(gi>=0)GA.idx=gi;
     STDS.forEach(function(X){delete X.etcCid;delete X.gaCid;});
     evalKeys().forEach(function(q){var L=rowObj(q);if(L){delete L.etcPick;delete L.gaPick;}});
     ETC.std=k;
@@ -2948,8 +2947,10 @@ function renderTrade(){
     if(stdMulti())return '<td class="jud-c">'+stdCaseSelect('etc','t',i)+'</td>';
     return '<td class="jud-c"><input type="radio" name="pickTrade" '+(ETC.type==='t'&&ETC.idx===i?'checked':'')+' onclick="togEtc(\'t\','+i+')"></td>';}).join('')+'</tr>';
   // 거래사례비교법에 쓸 사례 — 거래사례비교법 탭의 '비교 거래사례 채택' 표와 같은 선택(서로 연동)
-  h+='<tr><th class="rowh" title="거래사례비교법에 쓸 사례 — 「거래사례비교법」 탭의 채택 표와 같은 선택입니다">거래사례<br>선정</th>'+TRADES.map(function(c,i){
-    if(stdMulti())return '<td class="jud-c">'+stdCaseSelect('ga','t',i)+'</td>';
+  // 거래사례는 본건과 직접 비교하므로 표준지와 짝짓지 않는다(2026-12-02) — 표준지가 둘이어도 라디오 하나(본건 공통),
+  // 필지마다 다른 사례는 거래사례비교법 개별요인 표 「사례」 칸에서(gaPickCell)
+  h+='<tr><th class="rowh" title="거래사례비교법에 쓸 사례 — 본건 필지가 둘 이상이면 이 사례를 쓸 본건 기호(또는 전체)를 고릅니다. 「거래사례비교법」 탭의 채택 표와 같은 선택입니다">거래사례<br>선정</th>'+TRADES.map(function(c,i){
+    if(gaUseMulti())return '<td class="jud-c">'+gaBonjeonSelect(i)+'</td>';
     return '<td class="jud-c"><input type="radio" name="pickTradeGa" '+(GA.idx===i?'checked':'')+' onclick="togGa('+i+')"></td>';}).join('')+'</tr>';
   // 시점수정치: 선정할 때 계산되고, 계산된 값은 사례별로 남아 다른 사례로 옮겨도 계속 보인다
   h+='<tr><th class="rowh" title="선정 시 사례 거래일자~기준시점 지가변동률(사례 소재지·용도지역 기준). 한 번 계산되면 저장돼 계속 보임">시점<br>수정치</th>'+TRADES.map(function(c,i){
@@ -2982,7 +2983,7 @@ function renderTradePick(){
   var tbl=document.getElementById('tblTradePick');if(!tbl)return;
   var h='<tr><th>채택</th><th>사례</th><th>소재지</th><th>토지면적(㎡)</th><th>토지단가(원/㎡)</th><th>거래일자</th></tr>';
   TRADES.forEach(function(c,i){var cal=tradeCalc(c);
-    h+='<tr><td class="jud-c">'+(stdMulti()?stdCaseSelect('ga','t',i):'<input type="radio" name="pickTradeGeorae" '+(GA.idx===i?'checked':'')+' onclick="togGa('+i+')">')+'</td>'+
+    h+='<tr><td class="jud-c">'+(gaUseMulti()?gaBonjeonSelect(i):'<input type="radio" name="pickTradeGeorae" '+(GA.idx===i?'checked':'')+' onclick="togGa('+i+')">')+'</td>'+
        '<td>#'+(i+1)+'</td><td>'+(c.loc||'')+'</td><td>'+(c.landA||'')+'</td><td>'+won(cal.landUnit)+'</td><td>'+(c.date||'')+'</td></tr>';});
   tbl.innerHTML=h;
 }
@@ -3634,10 +3635,44 @@ function caseId(c){if(!c)return '';if(!c._cid)c._cid='c'+Math.random().toString(
 function tradeIdxById(id){if(!id)return -1;for(var i=0;i<TRADES.length;i++)if(TRADES[i]&&TRADES[i]._cid===id)return i;return -1;}
 function caseLabel(type,idx){return type==='t'?'거래사례 #'+(idx+1):'평가사례 '+(((APPRS[idx]||{}).no)||(idx+1));}
 // 거래사례비교법 — 이 필지에 쓰는 거래사례 번호(따로 고른 게 없으면 선정 사례 GA.idx)
-// 표준지별 사례(2026-10-21 후속): 사례 표 「선정」 칸에서 표준지 A·B를 고르면 STDS[j].etcCid / gaCid — 그 표준지를 쓰는 필지에 적용.
+// 표준지별 사례(2026-10-21 후속): 사례 표 「선정」 칸에서 표준지 A·B를 고르면 STDS[j].etcCid(그 밖의 요인만. 거래사례는 2026-12-02부터 본건 공통 선정 + 필지별 gaPick) — 그 표준지를 쓰는 필지에 적용.
 // 우선순위: 필지가 따로 고른 사례(L.etcPick·gaPick) > 그 필지 표준지의 사례 > 위에서 선정한 사례(ETC·GA)
 function landStdOf(L){return stdFix(L&&L.stdIdx);}
-function gaOwnIdx(L){var k=tradeIdxById(L&&L.gaPick);if(k<0)k=tradeIdxById((STDS[landStdOf(L)]||{}).gaCid);return k;}
+function gaOwnIdx(L){return tradeIdxById(L&&L.gaPick);}   // 표준지별 거래사례(STDS[j].gaCid)는 2026-12-02부터 안 씀 — 불러올 때 gaCidToPicks로 필지별로 옮김
+// 옛 건: 표준지 A·B에 짝지어 둔 거래사례 → 그 표준지를 쓰던 필지의 필지별 사례(gaPick)로 옮겨 결과를 그대로 둔다.
+// 선정(GA)이 비어 있고 모든 필지가 같은 사례면 그냥 선정으로.
+// 거래사례 선정(본건 기준, 2026-12-02) — 본건 평가 줄이 둘 이상이면 라디오 대신 「이 사례를 쓸 본건 기호」 고르기
+// (- / 전체 / 기호 1 / 기호 2 …). 「전체」 = 위 선정(GA), 「기호 n」 = 그 필지만 이 사례(L.gaPick). 표준지와는 무관.
+function gaRowsLive(){return evalKeys().filter(function(k){var L=rowObj(k);return L&&!isOut(L);});}
+function gaUseMulti(){return gaRowsLive().length>1;}
+function gaRowLabel(k){var L=rowObj(k)||{},jb=isZoneKey(k)||isGrpKey(k)?'':String(L['지번']||'').trim();return '기호 '+rowNo(k)+(jb?' ('+jb+')':'');}
+function gaBonjeonSelect(i){
+  var ks=gaRowsLive(),users=ks.filter(function(k){return gaCaseIdx(rowObj(k))===i;});
+  var cur=!users.length?'':users.length===ks.length?'all':users.length===1?'k'+ks.indexOf(users[0]):'some';
+  return '<select class="std-pick" title="이 거래사례를 쓸 본건 — 전체 또는 본건 기호. 필지마다 따로 고를 수도 있습니다(거래사례비교법 개별요인 표 「사례」 칸)" onchange="setGaBonjeon('+i+',this.value)">'
+    +'<option value=""'+(cur===''?' selected':'')+'>-</option><option value="all"'+(cur==='all'?' selected':'')+'>전체</option>'
+    +ks.map(function(k,n){return '<option value="k'+n+'"'+(cur==='k'+n?' selected':'')+'>'+esc(gaRowLabel(k))+'</option>';}).join('')
+    +(cur==='some'?'<option value="some" selected disabled>'+esc('기호 '+users.map(rowNo).join(', '))+'</option>':'')+'</select>';
+}
+function setGaBonjeon(i,v){
+  var c=TRADES[i];if(!c||v==='some')return;
+  if(v!==''&&futureBlock(c,'t')){renderTrade();return;}
+  var ks=gaRowsLive(),cid=caseId(c);
+  if(v==='all'){ks.forEach(function(k){delete rowObj(k).gaPick;});if(GA.idx!==i)pickGa(i);}
+  else if(v===''){pinGaPicks();ks.forEach(function(k){var L=rowObj(k);if(L.gaPick===cid)delete L.gaPick;});if(GA.idx===i){gaMemSave();GA.idx=-1;}}
+  else{var k=ks[+v.slice(1)];if(k==null)return;setGaPick(k,String(i));return;}
+  renderTrade();syncGeorae();saveForm();
+}
+function gaCidToPicks(){
+  var moved=false;
+  STDS.forEach(function(S,j){if(!S||!S.gaCid)return;var cid=S.gaCid;
+    if(tradeIdxById(cid)>=0)evalKeys().forEach(function(q){var L=rowObj(q);if(L&&!isOut(L)&&!L.gaPick&&landStdOf(L)===j)L.gaPick=cid;});
+    delete S.gaCid;moved=true;});
+  if(!moved)return false;
+  var ks=evalKeys().filter(function(q){var L=rowObj(q);return L&&!isOut(L);}),ids=ks.map(function(q){return rowObj(q).gaPick||'';});
+  if(GA.idx<0&&ids.length&&ids[0]&&ids.every(function(x){return x===ids[0];})){GA.idx=tradeIdxById(ids[0]);ks.forEach(function(q){delete rowObj(q).gaPick;});}
+  return true;
+}
 function gaOwn(L){return gaOwnIdx(L)>=0;}
 function gaCaseIdx(L){var k=gaOwnIdx(L);return k>=0?k:GA.idx;}
 // 그 밖의 요인 — 이 필지에 쓰는 사례 {type,idx,c}
@@ -3661,6 +3696,7 @@ function stdCaseSelect(kind,type,i){
     +'<option value="">-</option>'+stdOptions(cur)+'</select>';
 }
 function setStdCase(kind,type,i,v){
+  if(kind==='ga')return;   // 거래사례는 표준지와 짝짓지 않음(2026-12-02) — 옛 호출이 와도 아무 일 없음
   var c=type==='t'?TRADES[i]:APPRS[i];if(!c)return;
   if(v!==''&&futureBlock(c,type)){renderTrade();renderAppr();return;}
   var cid=caseId(c),key=kind==='ga'?'gaCid':'etcCid',pk=kind==='ga'?'gaPick':'etcPick';
@@ -4147,7 +4183,7 @@ function setGaPick(i,v){
     var c=TRADES[k];if(k!==GA.idx&&!c.timeMeta&&!(c.gaMem&&c.gaMem.f&&hasV(c.gaMem.f.ga_time)))
       computeCaseTime(c,'t',document.getElementById('jbStatus')).then(function(){calcGeorae();saveForm();}).catch(function(e){console.error('필지별 사례 시점수정',e);});}
   else delete L.gaPick;
-  calcGeorae();saveForm();
+  renderTrade();calcGeorae();saveForm();   // 사례 표 「거래사례 선정」의 본건 기호도 같이
 }
 function gaPickCell(i){
   var L=rowObj(i)||{},own=gaOwn(L),k=gaCaseIdx(L);
@@ -4175,7 +4211,7 @@ function calcGeorae(){
       hf+='<tr>'+first+gaPickCell(i)+
         sl.map(function(k){return '<td class="jud-c"><input class="fac" value="'+esc(f[k])+'" oninput="'+(group?'setGroupFac(\'ga\','+k+',this.value)':rowRef(i)+'.gaf['+k+']=this.value')+';calcGeorae();saveForm();"></td>';}).join('')+
         '<td class="calc-c fac">'+facProduct(f,d).toFixed(3)+'</td></tr>'+gaopRow(i,sl.length+2);});
-    return {cap:'표준지 '+String.fromCharCode(65+g.std)+' — '+d,html:hf};});
+    return {cap:'본건 기호 '+g.idx.map(rowNo).join(', ')+' — '+d+' 조건',html:hf};});   // 거래사례는 본건과 비교 — 표준지 이름 대신 본건 기호(지대는 조건 칸 수 때문에 표를 나눔)
   setFacTables('tblGaFactors',hfParts);facToneAll();
 
   // 시산가액 — 필지별 + 합계. 사정보정·시점수정·지역요인은 사례별 공통값이며 표 셀에서 바로 고침(같은 사례를 쓰는 필지에 같이 적용)
@@ -5812,6 +5848,7 @@ function applyForm(o){
     (hasV(cgVal('cg_travel'))&&num(cgVal('cg_travel'))!==40000&&num(cgVal('cg_travel'))!==cgTravelAuto());
   CG_SPECIAL_MANUAL=o.cgSpecialManual===true;
   TRADES=o.TRADES||[];APPRS=o.APPRS||[];ETC=o.ETC||{type:'t',idx:-1};GA=o.GA||{idx:-1};window.BLD_STATE=o.BLD_STATE||{};
+  try{gaCidToPicks();}catch(e){console.error('표준지별 거래사례 옮기기',e);}
   setEvalKind(o.landOnly===true?'land':o.bldOnly===true?'bld':'tb',true);
   // 그 밖의 사항 — 이 기능 전에 저장된 건(etcItems 없음)은 양식 기본 문구로
   ETC_ITEMS=Array.isArray(o.etcItems)?etcMigrate(o.etcItems.map(function(s){return String(s==null?'':s);})):etcDefaults();

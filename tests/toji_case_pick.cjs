@@ -136,13 +136,14 @@ const outDir=process.env.TOJI_OUT||'';
     renderAppr();renderTrade();
     const radios=document.querySelectorAll('#tblAppr input[name="pickAppr"]').length,sels=document.querySelectorAll('#tblAppr select.std-pick').length;
     setStdCase('etc','a',0,'0');setStdCase('etc','a',1,'1');
-    setStdCase('ga','t',1,'0');setStdCase('ga','t',0,'1');
+    // 거래사례는 표준지와 짝짓지 않음(2026-12-02) — 필지별로 고른다(거래사례비교법 개별요인 표 「사례」 칸)
+    setGaPick(0,'1');setGaPick(1,'0');
     await new Promise(r=>setTimeout(r,200));calcGongsi();   // 시점수정 자동 채움(비동기) 끝난 뒤
     return {radios,sels,etcKey:GONGSI_RESULT.rows.map(r=>r.etcKey),etc:GONGSI_RESULT.rows.map(r=>r.etc),ga:GEORAE_RESULT.rows.map(r=>r.caseIdx),
       picks:[...document.querySelectorAll('#etcBlocks .etc-blk > .row select')].map(s=>s.value),blocks:(ArapTojiOpinion.data().etcBlocks||[]).length};
   });
   console.log('⑥ 표준지별 사례',JSON.stringify(ps));
-  assert.equal(ps.radios,0);assert.equal(ps.sels,3);
+  assert.equal(ps.radios,0);assert.equal(ps.sels,3);   // 평가사례 표(그 밖의 요인 선정)는 표준지 고르기 그대로
   assert.deepEqual(ps.etcKey,['a0','a1']);near(ps.etc[0],2);near(ps.etc[1],1.3);   // 800,000/400,000 · 130,000/100,000
   assert.deepEqual(ps.ga,[1,0]);
   assert.deepEqual(ps.picks,['a0','a1']);assert.equal(ps.blocks,2);   // 블록 A = 평가사례 a, 블록 B = 평가사례 g
