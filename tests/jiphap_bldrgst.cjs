@@ -64,9 +64,9 @@ const MOCK={
     assert.equal(await getF('주구조'),'철근콘크리트구조 (철근)콘크리트지붕');
     assert.equal(await getF('주용도(표제부)'),'공동주택(아파트)');
     assert.equal(await getF('단지규모(동/세대·호)'),'2/192');
-    assert.equal(await getF('연면적(㎡)'),'8123.45');
+    assert.equal(await getF('연면적(㎡)'),'8,123.45');   // 면적 칸은 천 단위 콤마로 보임(2026-12-02, 저장값은 8123.45)
     assert.equal(await getF('층수(지상/지하)'),'13/1');
-    assert.equal(await getF('대지면적(㎡)'),'24658');   // 덮어쓰기 → 대장 대지면적
+    assert.equal(await getF('대지면적(㎡)'),'24,658');   // 덮어쓰기 → 대장 대지면적
     assert.equal(await getF('지번주소'),'서울특별시 서초구 방배동 1344, 1344-1, 1344-2, 1344-3');
     assert.equal(await getF('소유자'),'한신명');
     assert.equal(await getF('전유면적(㎡)'),'59.94');

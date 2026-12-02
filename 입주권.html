@@ -11,6 +11,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
+<script src="arap_comma.js"></script><!-- 금액 칸 천 단위 콤마 — 치는 동안 커서 유지(data-comma 칸만) -->
 <script src="arap_storage.js"></script><!-- 저장공간 가득 참 대비: 임시 칸·옛 이전 버전을 비우고 다시 저장, 그래도 안 되면 빨간 띠+파일로 받기 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Ongyeol 입주권 v1.0</title>
@@ -1032,7 +1033,7 @@ function DateF({label,value,onChange,w,placeholder,auto,sep}){
       {calOpen?<CalPop value={value} sep={sp} onPick={v=>{onChange(v);setCalOpen(false);}}/>:null}
     </div>
   </div>);}
-function CommaF({label,value,onChange,w,placeholder}){return(<div style={S.row}><span style={S.lbl}>{label}</span><input style={{...S.inp,width:w||"100%"}} value={fmtComma(value)} onChange={e=>onChange(stripComma(e.target.value))} placeholder={placeholder}/></div>);}
+function CommaF({label,value,onChange,w,placeholder}){return(<div style={S.row}><span style={S.lbl}>{label}</span><input data-comma="" style={{...S.inp,width:w||"100%"}} value={fmtComma(value)} onChange={e=>onChange(stripComma(e.target.value))} placeholder={placeholder}/></div>);}
 function RndSel({dU,setDU,mth,setMth,label}){return(<div style={S.rnd}><span style={{fontWeight:600}}>{label}:</span><select style={{...S.sel2,opacity:mth==="none"?0.4:1}} value={dU} onChange={e=>setDU(e.target.value)} disabled={mth==="none"}>{dUnits.map(o=><option key={o.k} value={o.k}>{o.k}</option>)}</select><span style={{opacity:mth==="none"?0.4:1}}>단위에서</span><select style={S.sel2} value={mth} onChange={e=>setMth(e.target.value)}>{mOpts.map(o=><option key={o.k} value={o.k}>{o.l}</option>)}</select></div>);}
 
 // 개별요인 비교치는 소수 둘째 자리까지 보여 줌(1 → 1.00, 1.2 → 1.20 — 2026-10-15 사용자 요청, 의견서 표와 같게)
@@ -2074,7 +2075,7 @@ const Fld=({label,value,onChange,w,ph,area})=>(
 const KV={grid:{display:"grid",gridTemplateColumns:"130px 180px 130px 180px",gap:"8px 16px",alignItems:"center"},
   lbl:{fontSize:12,color:"#475569",fontWeight:600,whiteSpace:"nowrap"},
   val:{fontSize:13,textAlign:"right",padding:"5px 8px",color:"#334155",background:"#f8fafc",border:"1px solid #eef2f7",borderRadius:3}};
-const KvIn=({label,value,onChange,ph})=><input aria-label={label} value={value||""} onChange={e=>onChange(e.target.value)} placeholder={ph||""}
+const KvIn=({label,value,onChange,ph,comma})=><input data-comma={comma?"":undefined} aria-label={label} value={value||""} onChange={e=>onChange(e.target.value)} placeholder={ph||""}
   style={{...S.inp,fontSize:13,padding:"5px 8px",width:"100%",textAlign:"right",boxSizing:"border-box"}}/>;
 // 붙은 버튼 묶음(하나만 고름). 설명은 title(마우스 올리면)로만
 const Seg=({cls,value,onChange,opts})=>(<div role="group" style={{display:"inline-flex",border:"1px solid #cbd5e1",borderRadius:6,overflow:"hidden",flexShrink:0}}>
@@ -2157,7 +2158,7 @@ function IpjTabGaeyo({ov,setOv,cases}){
           <td style={{...S.td,fontWeight:700,background:"#eff6ff"}}>{x.sym}</td>
           {["dong","floor","ho","type","baejeong","jeonyu","gongyong","gonggeup","bunyangMyeon","gyeyak","daeji"].map(k=>
             <td key={k} style={S.td}><input value={x[k]||""} onChange={e=>uu(i,k,e.target.value)} style={{...S.inp,width:k==="baejeong"?90:64,textAlign:"center"}}/></td>)}
-          <td style={S.td}><input value={x.bunyangga||""} onChange={e=>uu(i,"bunyangga",fmtComma(e.target.value))} style={{...S.inp,width:120,textAlign:"right"}}/></td>
+          <td style={S.td}><input data-comma="" value={x.bunyangga||""} onChange={e=>uu(i,"bunyangga",fmtComma(e.target.value))} style={{...S.inp,width:120,textAlign:"right"}}/></td>
           <td style={S.td}>{ov.units.length>1&&<span title="이 호수 삭제" style={{cursor:"pointer",color:C.dng,fontWeight:700}} onClick={()=>delUnit(i)}>✕</span>}</td>
         </tr>))}
       </tbody></table></div>
@@ -2170,16 +2171,16 @@ function IpjTabGaeyo({ov,setOv,cases}){
         <Seg cls="bunbo-type-btn" value={bType} onChange={v=>u("bunboType",v)} opts={[["bunbo","분담금 발생","조합원분양가 > 권리가액"],["refund","환급금 발생","권리가액 > 조합원분양가"]]}/>
       </div>
       <div style={KV.grid}>
-        <span style={KV.lbl}>종전자산평가액</span><KvIn label="종전자산평가액" value={ov.jongjeon} onChange={v=>u("jongjeon",fmtComma(v))}/>
+        <span style={KV.lbl}>종전자산평가액</span><KvIn comma label="종전자산평가액" value={ov.jongjeon} onChange={v=>u("jongjeon",fmtComma(v))}/>
         <span style={KV.lbl}>추정비례율(%)</span><KvIn label="추정비례율" value={ov.birye} onChange={v=>u("birye",v)} ph="예) 262.00"/>
-        <span style={KV.lbl}>권리가액</span><KvIn label="권리가액" value={ov.gwolli} onChange={v=>u("gwolli",fmtComma(v))}/>
+        <span style={KV.lbl}>권리가액</span><KvIn comma label="권리가액" value={ov.gwolli} onChange={v=>u("gwolli",fmtComma(v))}/>
         <span style={KV.lbl}>조합원분양가 합</span><span style={KV.val}>{fmt(bunyangHapG)}</span>
         {isRf
-          ?<><span style={KV.lbl}>환급금</span><KvIn label="환급금" value={String(ov.bunbo||"").replace(/^-\s*/,"")} onChange={v=>{const d=fmtComma(v);u("bunbo",d?"-"+d:"");}} ph="권리가액 − 분양가 합"/></>
-          :<><span style={KV.lbl}>분담금</span><KvIn label="분담금" value={String(ov.bunbo||"").replace(/^-\s*/,"")} onChange={v=>u("bunbo",fmtComma(v))} ph="분양가 합 − 권리가액"/></>}
+          ?<><span style={KV.lbl}>환급금</span><KvIn comma label="환급금" value={String(ov.bunbo||"").replace(/^-\s*/,"")} onChange={v=>{const d=fmtComma(v);u("bunbo",d?"-"+d:"");}} ph="권리가액 − 분양가 합"/></>
+          :<><span style={KV.lbl}>분담금</span><KvIn comma label="분담금" value={String(ov.bunbo||"").replace(/^-\s*/,"")} onChange={v=>u("bunbo",fmtComma(v))} ph="분양가 합 − 권리가액"/></>}
         {isRf
-          ?<><span style={KV.lbl}>받은 환급금(기준일)</span><KvIn label="받은 환급금" value={ov.paid} onChange={v=>u("paid",fmtComma(v))} ph="0"/></>
-          :<><span style={KV.lbl}>납입액(기준일)</span><KvIn label="납입액" value={ov.paid} onChange={v=>u("paid",fmtComma(v))} ph="0"/></>}
+          ?<><span style={KV.lbl}>받은 환급금(기준일)</span><KvIn comma label="받은 환급금" value={ov.paid} onChange={v=>u("paid",fmtComma(v))} ph="0"/></>
+          :<><span style={KV.lbl}>납입액(기준일)</span><KvIn comma label="납입액" value={ov.paid} onChange={v=>u("paid",fmtComma(v))} ph="0"/></>}
       </div>
       {mismatch&&<div className="bunbo-type-warn" style={{fontSize:12,color:"#b45309",marginTop:8,fontWeight:600}}>⚠️ 숫자로는 {bunboAuto<0?"환급금":"분담금"} 발생 건입니다 — 유형 확인</div>}
       <div style={{...KV.grid,gridTemplateColumns:"130px minmax(0,1fr)",marginTop:12,paddingTop:12,borderTop:"1px dashed #e2e8f0"}}>
@@ -2541,8 +2542,8 @@ function IpjTabSarye({ov,cases,setCases}){
           {["location","jibun","aptName"].map(k=><td key={k} style={S.td}><input value={c[k]||""} onChange={e=>uc(c.id,k,e.target.value)} style={{...S.inp,width:k==="aptName"?120:70}}/></td>)}
           <td style={S.td}><input value={`${c.dong||""}/${c.floor||""}/${c.ho||""}`} onChange={e=>{const p=e.target.value.split("/");uc(c.id,"dong",p[0]||"");uc(c.id,"floor",p[1]||"");uc(c.id,"ho",p[2]||"");}} style={{...S.inp,width:80}}/></td>
           <td style={S.td}><input value={c.exclusiveArea||""} onChange={e=>uc(c.id,"exclusiveArea",e.target.value)} style={{...S.inp,width:60}}/></td>
-          <td style={S.td}><input value={fmtComma(c.price)} onChange={e=>uc(c.id,"price",fmtComma(e.target.value))} style={{...S.inp,width:110,textAlign:"right"}}/></td>
-          <td style={S.td}><input value={fmtComma(c.unitPrice)} onChange={e=>uc(c.id,"unitPrice",fmtComma(e.target.value))} style={{...S.inp,width:90,textAlign:"right"}}/></td>
+          <td style={S.td}><input data-comma="" value={fmtComma(c.price)} onChange={e=>uc(c.id,"price",fmtComma(e.target.value))} style={{...S.inp,width:110,textAlign:"right"}}/></td>
+          <td style={S.td}><input data-comma="" value={fmtComma(c.unitPrice)} onChange={e=>uc(c.id,"unitPrice",fmtComma(e.target.value))} style={{...S.inp,width:90,textAlign:"right"}}/></td>
           <td style={S.td}><input value={c.tradeDate||""} onChange={e=>uc(c.id,"tradeDate",e.target.value)} style={{...S.inp,width:84}}/></td>
           <td style={S.td}><input value={c.approvalDate||""} onChange={e=>uc(c.id,"approvalDate",e.target.value)} style={{...S.inp,width:84}}/></td>
           <td style={{...S.td,cursor:"pointer",background:c.timeAdj?"#eff6ff":"#fef9c3"}} onClick={()=>setSjCase(c)}>{c.timeAdj?Number(c.timeAdj).toFixed(5):"입력"}</td>
@@ -2766,17 +2767,17 @@ function IpjTabGagyeok({ov,setOv,cases,setCases,fee,setFee}){
             <th style={{padding:"8px",border:"1px solid #6d2b2b",width:190}}>금　액</th>
           </tr></thead>
           <tbody>
-            <tr><td style={grpTd}>(가)</td><td style={nmTd}>평가수수료<Redo on={feeMainAuto!=null} fn={()=>setF("feeMain",String(feeMainAuto))} tip="계산서·요율 기준 자동값으로 복원"/></td><td style={valTd}><input value={fee.feeMain||""} onChange={e=>setF("feeMain",e.target.value)} style={inTd}/></td></tr>
-            <tr><td rowSpan={6} style={grpTd}>(나)<br/>실비</td><td style={nmTd}>여　비<Redo on={travelAuto!=null} fn={()=>setF("feeTravel",String(travelAuto))} tip="소재지 기준 여비 자동값으로 복원"/></td><td style={valTd}><input value={fee.feeTravel||""} onChange={e=>setF("feeTravel",e.target.value)} style={inTd}/></td></tr>
-            <tr><td style={nmTd}>물건조사비</td><td style={valTd}><input value={fee.feeSurvey||""} onChange={e=>setF("feeSurvey",e.target.value)} style={inTd}/></td></tr>
-            <tr><td style={nmTd}>공부발급비</td><td style={valTd}><input value={fee.feeDoc||""} onChange={e=>setF("feeDoc",e.target.value)} style={inTd}/></td></tr>
-            <tr><td style={nmTd}>기타실비</td><td style={valTd}><input value={fee.feeEtc||""} onChange={e=>setF("feeEtc",e.target.value)} style={inTd}/></td></tr>
-            <tr><td style={nmTd}>특별용역비<Redo on={specialFeeMode!=="직접입력"&&specialFeeAuto!=null} fn={()=>setF("specialFee",String(specialFeeAuto))} tip="수수료 차액 자동값으로 복원"/></td><td style={valTd}><input value={fee.specialFee||""} onChange={e=>setF("specialFee",e.target.value)} style={inTd}/></td></tr>
+            <tr><td style={grpTd}>(가)</td><td style={nmTd}>평가수수료<Redo on={feeMainAuto!=null} fn={()=>setF("feeMain",String(feeMainAuto))} tip="계산서·요율 기준 자동값으로 복원"/></td><td style={valTd}><input data-comma="" value={fee.feeMain||""} onChange={e=>setF("feeMain",e.target.value)} style={inTd}/></td></tr>
+            <tr><td rowSpan={6} style={grpTd}>(나)<br/>실비</td><td style={nmTd}>여　비<Redo on={travelAuto!=null} fn={()=>setF("feeTravel",String(travelAuto))} tip="소재지 기준 여비 자동값으로 복원"/></td><td style={valTd}><input data-comma="" value={fee.feeTravel||""} onChange={e=>setF("feeTravel",e.target.value)} style={inTd}/></td></tr>
+            <tr><td style={nmTd}>물건조사비</td><td style={valTd}><input data-comma="" value={fee.feeSurvey||""} onChange={e=>setF("feeSurvey",e.target.value)} style={inTd}/></td></tr>
+            <tr><td style={nmTd}>공부발급비</td><td style={valTd}><input data-comma="" value={fee.feeDoc||""} onChange={e=>setF("feeDoc",e.target.value)} style={inTd}/></td></tr>
+            <tr><td style={nmTd}>기타실비</td><td style={valTd}><input data-comma="" value={fee.feeEtc||""} onChange={e=>setF("feeEtc",e.target.value)} style={inTd}/></td></tr>
+            <tr><td style={nmTd}>특별용역비<Redo on={specialFeeMode!=="직접입력"&&specialFeeAuto!=null} fn={()=>setF("specialFee",String(specialFeeAuto))} tip="수수료 차액 자동값으로 복원"/></td><td style={valTd}><input data-comma="" value={fee.specialFee||""} onChange={e=>setF("specialFee",e.target.value)} style={inTd}/></td></tr>
             <tr><td style={nmTd}>소　계</td><td style={roTd}>{fmt(소계)}</td></tr>
             <tr><td colSpan={2} style={sumTd}>합계 (가 + 나)</td><td style={sumV}>￦ {fmt(합계)}</td></tr>
             <tr><td colSpan={2} style={sumTd}>부가가치세</td><td style={roTd}>{fmt(부가세)}</td></tr>
             <tr><td colSpan={2} style={sumTd}>총　계</td><td style={sumV}>￦ {fmt(총계)}</td></tr>
-            <tr><td colSpan={2} style={sumTd}>기납부착수금</td><td style={valTd}><input value={fee.downPayment||""} onChange={e=>setF("downPayment",e.target.value)} style={inTd}/></td></tr>
+            <tr><td colSpan={2} style={sumTd}>기납부착수금</td><td style={valTd}><input data-comma="" value={fee.downPayment||""} onChange={e=>setF("downPayment",e.target.value)} style={inTd}/></td></tr>
             <tr style={{background:"#efe9e9"}}><td colSpan={2} style={{...sumTd,fontWeight:800}}>정산청구액</td><td style={{...sumV,fontWeight:800}}>￦ {fmt(정산)}</td></tr>
           </tbody>
         </table>
