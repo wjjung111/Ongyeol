@@ -4,7 +4,7 @@
   - IP·지역은 앱스 스크립트가 알 수 없어 브라우저가 IP 조회 서비스(ipwho.is → 실패 시 ipapi.co)에서 받아 함께 보낸다. 실패해도 기기·시각은 기록.
   - 사용: <script src="arap_name.js"></script> 다음에  <script>window.ARAP_VISIT_PAGE='거래사례 위치도';</script><script src="arap_visit.js"></script>
     이름이 확정되면 '접속'을 자동으로 한 번 보낸다. 그 뒤 의미 있는 동작은 arapVisitLog('붙여넣기','KAIS 토지 3건')처럼.
-  - 시점수정(arm_시점수정.html)은 같은 내용을 페이지 안에 따로 갖고 있다(원본). 이 파일은 그것을 페이지 이름만 받게 옮긴 것.
+  - 시점수정(시점수정 계산기 화면)은 같은 내용을 페이지 안에 따로 갖고 있다(원본). 이 파일은 그것을 페이지 이름만 받게 옮긴 것.
   - 실패해도 페이지 동작에는 영향 없음.
 */
 (function(){

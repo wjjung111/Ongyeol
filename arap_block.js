@@ -5,7 +5,7 @@
     해시 만들기:  node -e 'console.log(require("crypto").createHash("sha256").update("arap-block|"+"이름또는IP").digest("hex"))'
   - 한 번 걸리면 그 브라우저에 표시(arap-blk)를 남겨, 이름을 바꾸거나 다른 망(휴대폰 데이터)으로 들어와도 계속 차단.
     목록에서 지우면 표시도 다음 접속 때 저절로 풀린다.
-  - IP 판정은 페이지가 IP를 알아낸 뒤  window.arapBlockIp(ip)  로 부른다(arm_시점수정.html 접속 기록 쪽).
+  - IP 판정은 페이지가 IP를 알아낸 뒤  window.arapBlockIp(ip)  로 부른다(시점수정 계산기 접속 기록 쪽).
   - 차단되면 window.arapVisitLog('차단', ...)으로 관리자 수신함 '접속' 탭에 한 줄 남긴다.
   - 사용: <body> 바로 다음, arap_name.js 앞에  <script src="arap_block.js"></script>
 */
