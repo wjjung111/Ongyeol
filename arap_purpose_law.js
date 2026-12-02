@@ -17,13 +17,18 @@
  *   2. 근거: 「본 감정평가는 {{근거법령}}·「감정평가 및 감정평가사에 관한 법률」·…」(외부감사법을 맨 앞에)
  *   3. 1) 기준가치: 시장가치 문단 → {{공정가치문구}}(외부감사법 재무보고 목적 공정가치, GAAP 정의)
  *   바뀐 글자는 모두 토큰 런 글자모양(토건 빨강 = 검토 색)
+ * 재무보고(2026-12-02, 평가목적에 「재무보고」 — 예 「재무보고(투자부동산 공정가치 공시)」. 지앤비에스에코 4건 발송 문구):
+ *   1. 목적(모든 양식): 「…으로서, {{근거법령}}에 따른 {{평가목적}} 목적의 감정평가임.」(상증세법·평가구분·「재산에 대한」 뺌)
+ *   2. 1) 기준가치(토건만, opt.style='toji'): 시장가치 문단 → {{재무보고공정가치}}(규칙 제5조 제2항·실무기준 [430] 재무보고평가, K-IFRS 공정가치)
+ *   근거 문단은 그대로. 자산재평가가 먼저, 재무보고가 담보보다 먼저.
  */
 (function(g){
   var RE=/「상속세 및 증여세법」상\s*(?:<\/hp:t><\/hp:run><hp:run([^>]*)><hp:t>)?\{\{평가구분\}\}(?:<\/hp:t><\/hp:run><hp:run([^>]*)><hp:t>)?\s*재산에 대한\s*/g;
   var SEP='(?:<\\/hp:t><\\/hp:run><hp:run([^>]*)><hp:t>)?';
   var RE_LOAN=new RegExp('「상속세 및 증여세법」상\\s*'+SEP+'\\{\\{평가구분\\}\\}'+SEP+'\\s*재산에 대한\\s*'+SEP+'\\{\\{평가목적\\}\\}','g');
   var FAIR='본건은 「주식회사 등의 외부감사에 관한 법률」에 따른 재무보고를 목적으로 하는 공정가치의 추정을 위한 감정평가인 바, "합리적인 판단력과 거래의사가 있는 독립된 당사자 사이의 거래에서 자산이 교환되거나 부채가 결제될 수 있는 금액(GAAP, 일반기업회계기준)"인 "공정가치"를 기준으로 하였음.';
-  var VALUES={'근거법령':'「주식회사 등의 외부감사에 관한 법률」','재평가대상':'유형자산','담보목적':'담보','공정가치문구':FAIR};
+  var FAIR_REPORT='대상물건에 대한 감정평가액은 「감정평가에 관한 규칙」 제5조 제2항 및 「감정평가 실무기준」 [430] 재무보고평가에 의거, 「주식회사 등의 외부감사에 관한 법률」에 따른 재무보고 목적에 맞추어 한국채택국제회계기준에서 정하는 공정가치를 기준으로 결정하였음. 공정가치는 측정일에 시장참여자 사이의 정상거래에서 자산을 매도하면서 수취하게 될 가격으로서, 그 성격과 측정 방식이 시장가치와 본질적으로 다르지 않으므로 이를 기준가치로 하는 것은 합리적이고 적법하다고 판단됨.';
+  var VALUES={'근거법령':'「주식회사 등의 외부감사에 관한 법률」','재평가대상':'유형자산','담보목적':'담보','공정가치문구':FAIR,'재무보고공정가치':FAIR_REPORT};
   var RE_TOJI_AUDIT=new RegExp('「상속세 및 증여세법」상\\s*'+SEP+'\\{\\{평가구분\\}\\}'+SEP+'\\s*재산에 대한\\s*'+SEP+'\\{\\{평가목적\\}\\}'+SEP+'\\s*목적의 감정평가임','g');
   var RE_BASIS=/<hp:run([^>]*)><hp:t>본 감정평가는 「감정평가 및 감정평가사에 관한 법률」/g;
   var RE_VALUE=/<hp:run([^>]*)><hp:t>대상물건에 대한 감정평가액은 「감정평가에 관한 규칙」 제5조 제1항에 의거 [^<]*?시장가치를 기준으로 하되, 감정평가 목적 등을 고려하여 감정평가액을 결정하였음\.<\/hp:t>/g;
@@ -43,10 +48,24 @@
     // 글자 수가 바뀐 두 문단은 줄배치 캐시(linesegarray)를 지워 한글이 다시 배치하게(문단 단위만 — 전역 제거 금지)
     return xml.replace(/(\{\{(?:근거법령|공정가치문구)\}\}(?:(?!<\/hp:p>)[\s\S])*?)<hp:linesegarray>(?:(?!<\/hp:p>)[\s\S])*?<\/hp:linesegarray>(?=<\/hp:p>)/g,'$1');
   }
+  // 재무보고 — 목적 문장(모든 양식) + 토건이면 기준가치 문단까지
+  function reportDoc(xml,opt){
+    var tok=(String(xml).match(/<hp:run([^>]*)><hp:t>\{\{평가구분\}\}/)||[])[1]||'';
+    xml=String(xml).replace(RE_LOAN,function(m,a,b,c){
+      var tk=c||a||tok,txt=b;
+      if(!tk||!txt)return '{{근거법령}}에 따른 {{평가목적}}';   // 한 런 안에 다 있는 양식(집건 단일)
+      var T='</hp:t></hp:run><hp:run'+tk+'><hp:t>',N='</hp:t></hp:run><hp:run'+txt+'><hp:t>';
+      return T+'{{근거법령}}'+N+'에 따른 '+T+'{{평가목적}}';});
+    if(!(opt&&opt.style==='toji'))return xml;
+    xml=xml.replace(RE_VALUE,function(){return '<hp:run'+(tok||' charPrIDRef="0"')+'><hp:t>{{재무보고공정가치}}</hp:t>';});
+    return xml.replace(/(\{\{재무보고공정가치\}\}(?:(?!<\/hp:p>)[\s\S])*?)<hp:linesegarray>(?:(?!<\/hp:p>)[\s\S])*?<\/hp:linesegarray>(?=<\/hp:p>)/g,'$1');
+  }
   function isAudit(purpose){return /자산\s*재평가/.test(String(purpose||''));}
+  function isReport(purpose){return !isAudit(purpose)&&/재무\s*보고/.test(String(purpose||''));}
   function isLoan(purpose,category){return !isAudit(purpose)&&/담보/.test(String(purpose||'')+' '+String(category||''));}
   function apply(xml,purpose,category,opt){
     if(isAudit(purpose)&&opt&&opt.style==='toji')return auditToji(xml,opt);
+    if(isReport(purpose))return reportDoc(xml,opt);
     if(isLoan(purpose,category))return String(xml).replace(RE_LOAN,function(m,a,b,c){
       return c?'</hp:t></hp:run><hp:run'+c+'><hp:t>{{담보목적}}':'{{담보목적}}';});
     // 평가구분 빈칸 → 「상속세 및 증여세법」에 의한 {{평가목적}} 목적 (2026-11-20 사용자: 「상 재산에 대한」이 어색)
@@ -79,5 +98,5 @@
     return {purpose:NEW_TAX,category:c};}
   apply.fromCapture=fromCapture;g.arapPurposeFromCapture=fromCapture;
   g.arapPurposeDoc=purposeDoc;g.arapPurposeFixOv=fixOv;apply.fixOv=fixOv;apply.purposeDoc=purposeDoc;apply.otherUse=otherUse;
-  g.arapPurposeLaw=apply;apply.isAudit=isAudit;apply.FAIR=FAIR;apply.isLoan=isLoan;apply.VALUES=VALUES;
+  g.arapPurposeLaw=apply;apply.isAudit=isAudit;apply.isReport=isReport;apply.FAIR_REPORT=FAIR_REPORT;apply.FAIR=FAIR;apply.isLoan=isLoan;apply.VALUES=VALUES;
 })(typeof window!=='undefined'?window:globalThis);

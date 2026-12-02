@@ -57,6 +57,18 @@ const server=http.createServer((req,res)=>{const n=decodeURIComponent(req.url.sp
     assert.equal(mm.rows[1]['명세_지목용도'],'근린생활시설','머리행 용도는 등기');
     {const dl0=page.waitForEvent('download');await page.evaluate(()=>document.getElementById('btnMyeongse').click());const f0=path.join(out,'명세표_층불일치.xlsx');await (await dl0).saveAs(f0);
      const st=await page.evaluate(()=>document.getElementById('doc_status').textContent);assert(/파일을 받았습니다/.test(st)&&/건물평가에만 있는 층/.test(st),st);console.log('saved',f0,st);}
+    // 등기에 같은 층이 여러 줄이면 건물평가 줄을 한 번씩만(2026-12-02 송절동 — 3층 두 줄이 줄마다 3층 전체로 들어가 금액이 두 번 잡혔음)
+    {const sf=await page.evaluate(()=>{document.getElementById('bt_regText').value='철근콘크리트구조\n근린생활시설\n1층 148.26㎡\n2층 234.79㎡\n3층 76.96㎡\n3층 157.83㎡\n4층 204.81㎡\n지1층 294.39㎡\n옥탑1 28.35㎡';const r=ArapTojiDocuments.statementRows();return {rows:r,warn:ArapTojiDocuments.lastWarn()};});
+     const f3=sf.rows.filter(r=>r['명세_지역구조']==='3층');assert.equal(f3.length,2,'3층 두 줄');
+     assert.deepEqual(f3.map(r=>r['명세_공부면적']),[76.96,157.83],'등기 순서·면적');assert.deepEqual(f3.map(r=>r['명세_사정면적']),[76.96,157.83],'사정면적 = 면적이 같은 건물평가 줄');
+     assert.deepEqual(f3.map(r=>r['명세_평가액']),[plain[6]['명세_평가액'],plain[5]['명세_평가액']],'금액도 그 줄 것');
+     assert.equal(tot(sf.rows),tot(plain),'같은 층 여러 줄 합계 같음');assert.equal(sf.warn,'','안내 없음');
+     // 면적이 안 맞아도 겹치지 않음 — 차례로 한 줄씩, 합계 그대로
+     const nm=await page.evaluate(()=>{document.getElementById('bt_regText').value='철근콘크리트구조\n근린생활시설\n1층 148.26㎡\n2층 234.79㎡\n3층 100㎡\n3층 134.79㎡\n4층 204.81㎡\n지1층 294.39㎡\n옥탑1 28.35㎡';return ArapTojiDocuments.statementRows();});
+     assert.equal(tot(nm),tot(plain),'면적 불일치도 합계 같음');assert.equal(nm.filter(r=>r['명세_지역구조']==='3층').length,2);
+     // 등기 줄이 건물평가 줄보다 많으면(1층 두 줄 · 대장 한 줄) 남는 등기 줄은 면적만 — 합계 유지 + 안내, 「합계가 달라요」는 안 뜸
+     const fw=await page.evaluate(()=>{document.getElementById('bt_regText').value='철근콘크리트구조\n근린생활시설\n1층 100㎡\n1층 48.26㎡\n2층 234.79㎡\n3층 234.79㎡\n4층 204.81㎡\n지1층 294.39㎡\n옥탑1 28.35㎡';const r=ArapTojiDocuments.statementRows();return {r:r,w:ArapTojiDocuments.lastWarn()};});
+     assert.equal(tot(fw.r),tot(plain),'등기 줄이 더 많아도 합계 유지');assert(/건물평가에 없는 층\(1층\)/.test(fw.w),fw.w);assert(!/달라요/.test(fw.w),'합계 안내는 안 뜸');}
     await page.evaluate(t=>{document.getElementById('bt_regText').value=t;},reg);
     const dl=page.waitForEvent('download');await page.evaluate(()=>document.getElementById('btnMyeongse').click());
     const file=path.join(out,'명세표_등기.xlsx');await (await dl).saveAs(file);console.log('saved',file);

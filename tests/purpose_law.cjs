@@ -89,4 +89,21 @@ console.log('purpose_law 옛 일반시가 → 일반거래 OK');
  for(const [a,b] of [["'도래울초등학교' 북동측","'도래울초등학교' 북동측"],["'도래울초등학교' 북동측 인근","'도래울초등학교' 북동측"],["달서초등학교 북동측 인근에","달서초등학교 북동측"],
    ["달서초등학교 북동측 인근에 위치하는","달서초등학교 북동측"],["인근공원 남측","인근공원 남측"],["",""]])assert.equal(nearPlace(a),b,a);
  assert.ok(src('arap_toji_documents.js').includes("nearPlace(cgVal('y_near'))"),'요항표도');}
-console.log('purpose_law 토건 자산재평가·인근 OK');
+// 재무보고(2026-12-02) — 「…으로서, 「주식회사 등의 외부감사에 관한 법률」에 따른 {{평가목적}} 목적의 감정평가임.」(모든 양식) + 토건은 1) 기준가치 문단 → {{재무보고공정가치}}
+{const RP='재무보고(투자부동산 공정가치 공시)';
+ assert.ok(law.isReport(RP)&&!law.isReport('일반거래(시가참고)')&&!law.isReport('자산재평가(재무보고)'),'isReport');
+ assert.match(law.VALUES['재무보고공정가치'],/제5조 제2항 및 「감정평가 실무기준」 \[430\] 재무보고평가에 의거/);
+ for(const t of tpls){
+  const xml=execFileSync('unzip',['-p',path.join(root,t),'Contents/section*.xml'],{maxBuffer:1<<28}).toString('utf8');
+  for(const opt of [undefined,{style:'toji'}]){const o=law(xml,RP,'공시',opt),s=text(o);
+    assert.ok(!o.includes('「상속세 및 증여세법」상')&&!o.includes('{{평가구분}}'),t+' 재무보고 상증세법 빠짐');
+    assert.match(s,/으로서, 「주식회사 등의 외부감사에 관한 법률」에 따른 \{\{평가목적\}\} 목적의 감정평가임/,t+' 재무보고 문장');
+    assert.equal((o.match(/<hp:t>/g)||[]).length,(o.match(/<\/hp:t>/g)||[]).length,t+' 재무보고 태그 짝');
+    assert.equal((o.match(/<hp:run[ >]/g)||[]).length-(o.match(/<hp:run [^>]*\/>/g)||[]).length,(o.match(/<\/hp:run>/g)||[]).length,t+' 재무보고 런 짝');
+    // 기준가치 문단은 토건(opt.style='toji')만 바꿈
+    assert.equal(o.includes('{{재무보고공정가치}}'),!!opt,t+' 기준가치 문단');
+    if(opt)assert.ok(!/시장가치를 기준으로 하되/.test(o),t+' 시장가치 문단 빠짐');}
+  assert.equal(law(xml,'자산재평가 재무보고','',{style:'toji',company:'갑'}),law(xml,'자산재평가','',{style:'toji',company:'갑'}),t+' 자산재평가가 먼저');}
+ assert.equal(text(law(one,RP,'공시')),'부동산(구분건물)으로서, 「주식회사 등의 외부감사에 관한 법률」에 따른 {{평가목적}} 목적의 감정평가임. ');
+ const h=src('토지건물.html');assert.ok(h.includes('<option value="'+RP+'">')&&h.includes('function isReportPurpose()')&&h.includes("(isFairPurpose()?'공정가치':'시장가치')"),'화면 선택지·기준가치');}
+console.log('purpose_law 토건 자산재평가·재무보고·인근 OK');
