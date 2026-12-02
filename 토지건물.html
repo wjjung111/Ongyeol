@@ -615,8 +615,8 @@
           <span class="fld"><label>접수번호</label><input type="text" id="ov_caseNo" placeholder="HI260709-2702"></span>
           <span class="fld"><label>의뢰인</label><input type="text" id="ov_client" placeholder="홍길동"></span>
           <span class="fld"><label>의뢰일(청구서용)</label><input type="text" id="ov_orderDay" data-date data-date-sep="/" placeholder="2026/06/08"></span>
-          <span class="fld"><label>평가목적</label><input type="text" id="ov_purpose" value="일반거래(시가참고)" placeholder="일반거래(시가참고)" list="ov_purpose_opts" title="자산재평가를 넣으면 의견서 목적·근거·기준가치(공정가치) 문구가 자산재평가용으로 바뀝니다"></span>
-          <datalist id="ov_purpose_opts"><option value="일반거래(시가참고)"><option value="유형자산재평가"><option value="자산재평가"><option value="담보"></datalist>
+          <span class="fld"><label>평가목적</label><input type="text" id="ov_purpose" value="일반거래(시가참고)" placeholder="일반거래(시가참고)" list="ov_purpose_opts" title="자산재평가·재무보고를 넣으면 의견서 목적·기준가치(공정가치) 문구가 그 목적용으로 바뀝니다"></span>
+          <datalist id="ov_purpose_opts"><option value="일반거래(시가참고)"><option value="유형자산재평가"><option value="자산재평가"><option value="재무보고(투자부동산 공정가치 공시)"><option value="담보"></datalist>
           <span class="fld"><label>제출처</label><input type="text" id="ov_submit" value="국세청 및 관할세무서" placeholder="국세청 및 관할세무서"></span>
           <span class="fld"><label>평가구분</label><input type="text" id="ov_kind" data-tabfill placeholder="상속(증여)" title="비어 있을 때 Tab을 누르면 상속(증여)로 채워집니다"></span>
           <span class="fld"><label>기준시점</label><input type="text" id="base_gijun" data-date placeholder="2025.09.25"></span>
@@ -5331,7 +5331,7 @@ function gwalMap(){
   return Object.assign(outRow,{
     '의뢰인':cgVal('ov_client'),'소유자':cgVal('ov_owner'),
     '평가목적':(window.arapPurposeDoc?window.arapPurposeDoc(cgVal('ov_purpose'),cgVal('ov_kind')):(cgVal('ov_purpose')||'일반거래(시가참고)')),'제출처':cgVal('ov_submit')||'-',
-    '기준가치':cgVal('ov_value')||(isAuditPurpose()?'공정가치':'시장가치'),'평가조건':cgVal('ov_cond')||'-',
+    '기준가치':cgVal('ov_value')||(isFairPurpose()?'공정가치':'시장가치'),'평가조건':cgVal('ov_cond')||'-',
     '기준시점':docDot(cgVal('base_gijun')),'조사기간':docDot(cgVal('base_josa')),'작성일자':docDot(cgVal('ov_writeDay')||A.today()),
     '기타참고사항':'-',
     '감정평가액':won(total),'감정평가액한글':(total?A.numberToKoreanMoney(total)+'원':''),
@@ -5866,8 +5866,11 @@ function applyOvDefaults(){Object.keys(OV_DEFAULTS).forEach(function(id){
 // 자산재평가로 바꾸면: 기준가치 칸이 시장가치(기본값)·빈칸이면 → 공정가치, 제출처가 기본값(국세청 및 관할세무서)이면 → 의뢰인.
 // 다른 목적으로 되돌리면 기준가치 공정가치 → 시장가치. 평가사가 직접 쓴 값은 건드리지 않는다(자유 수정).
 function isAuditPurpose(){var el=document.getElementById('ov_purpose');return !!(window.arapPurposeLaw&&el&&arapPurposeLaw.isAudit(el.value));}
+// 재무보고(2026-12-02, 예 「재무보고(투자부동산 공정가치 공시)」) — 자산재평가처럼 기준가치 공정가치·제출처 의뢰인, 의견서 목적·기준가치 문구는 재무보고용
+function isReportPurpose(){var el=document.getElementById('ov_purpose');return !!(window.arapPurposeLaw&&arapPurposeLaw.isReport&&el&&arapPurposeLaw.isReport(el.value));}
+function isFairPurpose(){return isAuditPurpose()||isReportPurpose();}
 var AUDIT_WAS=null;
-function purposeSwitch(){var a=isAuditPurpose();if(AUDIT_WAS===null){AUDIT_WAS=a;return;}if(a===AUDIT_WAS)return;AUDIT_WAS=a;
+function purposeSwitch(){var a=isFairPurpose();if(AUDIT_WAS===null){AUDIT_WAS=a;return;}if(a===AUDIT_WAS)return;AUDIT_WAS=a;
   var v=document.getElementById('ov_value'),sb=document.getElementById('ov_submit'),cl=cgVal('ov_client').trim();
   if(a){if(!v.value.trim()||v.value.trim()==='시장가치')v.value='공정가치';
     if(sb.value.trim()==='국세청 및 관할세무서'&&cl)sb.value=cl;}
@@ -5875,9 +5878,15 @@ function purposeSwitch(){var a=isAuditPurpose();if(AUDIT_WAS===null){AUDIT_WAS=a
   saveForm();}
 function escH(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function purposeUiRefresh(){
-  var a=isAuditPurpose();AUDIT_WAS=a;
+  var a=isAuditPurpose(),rp=isReportPurpose();AUDIT_WAS=a||rp;
   var h=document.getElementById('auditHint');
-  if(h){h.style.display=a?'':'none';
+  if(h){h.style.display=(a||rp)?'':'none';
+    if(rp){var pr=cgVal('ov_purpose').trim();
+      h.innerHTML='📘 <b style="color:#1e3a8a">재무보고</b> — 의견서에 아래 문구가 자동으로 들어가요(빨간 글씨 = 한글에서 확인).<br>'+
+        '1. 목적: 「…부동산으로서, <b>「주식회사 등의 외부감사에 관한 법률」</b>에 따른 <b>'+escH(pr)+'</b> 목적의 감정평가임.」<br>'+
+        '2. 1) 기준가치: 「…「감정평가에 관한 규칙」 제5조 제2항 및 「감정평가 실무기준」 [430] 재무보고평가에 의거, … <b>한국채택국제회계기준에서 정하는 공정가치</b>를 기준으로 결정하였음. …」<br>'+
+        '3. 결정의견·괄감 평가목적·그 밖의 사항의 「일반거래(시가참고)」도 「'+escH(pr)+'」로 바뀌어요.<br>'+
+        '※ 일반기업회계기준 적용 회사면 2번 문구의 「한국채택국제회계기준」을 한글에서 고쳐 주세요.';}
     if(a){var cl=cgVal('ov_client').trim(),pu=cgVal('ov_purpose').trim();
       h.innerHTML='📘 <b style="color:#1e3a8a">자산재평가</b> — 의견서에 아래 문구가 자동으로 들어가요(빨간 글씨 = 한글에서 확인).<br>'+
         '1. 목적: 「…부동산으로서, <b>'+escH(cl||'(의뢰인 칸 비어 있음 → 회사명 없이)')+'</b>'+(cl?'의 ':' ')+'<b>'+escH(pu)+'</b> 목적을 위한 감정평가임.」<br>'+

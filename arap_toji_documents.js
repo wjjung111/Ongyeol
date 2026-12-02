@@ -465,12 +465,23 @@ function statementRows(){
   var useReg=reg.floors.length>0;
   if(useReg&&groups.length>1){useReg=false;warn.push('건물등기 건물내역은 동이 하나일 때만 층별로 씁니다 — 건물평가 층별 목록대로 냈습니다.');}
   if(useReg){var used={},noEval=[];
-    reg.floors.forEach(function(f){f.rows=groups[0].rows.filter(function(r){return bldFloorKey(r.data)===floorKey(f.label);});
+    // 등기에 같은 층이 여러 줄(1층 63.09㎡ / 1층 42.36㎡ …)이면 건물평가 줄을 층 전체로 겹쳐 잡지 않는다 — 줄마다 한 번씩만 나눠 맡긴다
+    // (2026-12-02 송절동 732: 1층 네 줄마다 사정면적 176.85·금액이 네 번 들어가 합계가 10억 부풀었음).
+    //   ① 면적이 같은 건물평가 줄 ② 남은 줄은 남은 등기 줄에 차례로(마지막 남은 등기 줄이 나머지를 다 받음) ③ 그래도 남으면 아래 extra로
+    var byKey={},keys=[];reg.floors.forEach(function(f){var k=floorKey(f.label);if(!byKey[k]){byKey[k]=[];keys.push(k);}byKey[k].push(f);});
+    keys.forEach(function(k){var fs=byKey[k],pool=groups[0].rows.filter(function(r){return bldFloorKey(r.data)===k;});
+      if(fs.length===1){fs[0].rows=pool;return;}
+      var areaOf=function(r){return r.out?r.outSize:(r.gongbu||r.size);};
+      fs.forEach(function(f){f.rows=[];var a=num(f.area),i=pool.findIndex(function(r){return Math.abs(areaOf(r)-a)<0.005;});if(i>=0)f.rows.push(pool.splice(i,1)[0]);});
+      var left=fs.filter(function(f){return !f.rows.length;});
+      left.forEach(function(f,i){if(pool.length)f.rows=i===left.length-1?pool.splice(0):[pool.shift()];});});
+    reg.floors.forEach(function(f){
       if(!f.rows.length)noEval.push(f.label);
       f.rows.forEach(function(r){used[groups[0].rows.indexOf(r)]=1;});});
     extra=groups[0].rows.filter(function(r,i){return !used[i];});
     if(noEval.length)warn.push('등기 층 중 건물평가에 없는 층('+noEval.join(', ')+')은 면적만 넣고 단가·금액은 비웠습니다.');
     if(extra.length)warn.push('건물평가에만 있는 층('+extra.map(function(r){return r.data['층별']||'?';}).join(', ')+')은 금액이 빠지지 않게 등기 층 뒤에 붙였습니다.');}
+  var bStart=rows.length;
   groups.forEach(function(g,gi){
     var d0=g.rows[0].data,bLoc=(d0['소재지']||'').trim()||loc(land),bJb=(d0['지번']||'').trim()||land['지번']||'';
     var same=!bldOnly()&&bLoc===loc(land)&&String(bJb)===String(land['지번']||'');
@@ -502,6 +513,9 @@ function statementRows(){
       var note=noteOf(r);
       rows.push({'명세_기호':'','명세_소재지':undefined,'명세_지번':'','명세_지목용도':d['용도']||'','명세_지역구조':d['층별']||'','명세_공부면적':(r.gongbu||r.size),'명세_사정면적':r.size,'명세_단가':r.apply,'명세_평가액':r.total,'명세_비고':note,minRows:3});});   // 층별 행은 3행씩(값·비고 둘째 줄·빈 줄) — 발송 양식 간격
   });
+  // 안전장치 — 명세표 건물 줄 금액 합계가 건물평가 합계와 다르면(줄이 겹치거나 빠짐) 받을 때 알린다
+  var bSum=rows.slice(bStart).reduce(function(a,x){return a+(x['명세_평가액']||0);},0);
+  if(Math.abs(bSum-(br.total||0))>0.5)warn.push('명세표 건물 금액 합계('+won(bSum)+')가 건물평가 합계('+won(br.total||0)+')와 달라요 — 건물등기 건물내역 칸과 층별 목록을 확인해 주세요.');
   LAST_WARN=warn.join(' ');
   return rows;
 }
