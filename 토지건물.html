@@ -2885,10 +2885,11 @@ function elapsedYears(a,b){var p=parseYmd(a),q=parseYmd(b);if(!p||!q)return null
 function manualNum(v){return hasV(v)&&/[0-9]/.test(String(v));}
 function tradeCalc(c){
   var life=num(c.life),el=elapsedYears(c.appr,c.date);
-  var restAuto=(life>0&&el!=null)?Math.max(life-el,0):null;
-  var rest=manualNum(c.rest)?num(c.rest):(restAuto==null?0:restAuto);
-  var bu=manualNum(c.bldUnit)?num(c.bldUnit):(life>0?Math.round(num(c.reCost)*rest/life):0);
-  var ba=manualNum(c.bldAmt)?num(c.bldAmt):bu*num(c.bldA);
+  var lo=!!c.landOnly;   // 토지만 거래(체크) — 건물 값이 남아 있어도 건물금액 0, 총액이 곧 토지금액
+  var restAuto=(!lo&&life>0&&el!=null)?Math.max(life-el,0):null;
+  var rest=lo?0:manualNum(c.rest)?num(c.rest):(restAuto==null?0:restAuto);
+  var bu=lo?0:manualNum(c.bldUnit)?num(c.bldUnit):(life>0?Math.round(num(c.reCost)*rest/life):0);
+  var ba=lo?0:manualNum(c.bldAmt)?num(c.bldAmt):bu*num(c.bldA);
   var la=manualNum(c.landAmt)?num(c.landAmt):num(c.total)-ba;
   // 토지단가는 원 미만 절사 — 화면·산출근거·거래사례비교법이 모두 같은 정수 단가를 쓴다
   var lu=manualNum(c.landUnit)?num(c.landUnit):(num(c.landA)>0?Math.trunc(la/num(c.landA)):0);
@@ -2908,6 +2909,10 @@ function tradeTitle(k,c,cal){
   if(k==='landAmt')return '자동: 총 거래금액 − 건물금액 (직접 고칠 수 있음)';
   return '자동: 토지금액 ÷ 토지면적, 원 미만 절사 (직접 고칠 수 있음)';
 }
+// 토지만 거래 사례의 건물 칸(의견서에는 '-')
+var TRADE_BLD_KEYS=['bldA','appr','struct','reCost','life','rest','bldUnit','bldAmt'];
+function togTradeLandOnly(i,on){var c=TRADES[i];if(!c)return;if(on)c.landOnly=true;else delete c.landOnly;
+  renderTrade();syncPick();calcGongsi();saveForm();}
 function tradeCell(c,i,r){
   var k=r[1],t=r[2];
   if(t==='auto'){var cal=tradeCalc(c),ov=manualNum(c[k]);
@@ -2959,8 +2964,12 @@ function renderTrade(){
   // kais 붙여넣기 칸 하나 — 토지 행·건물 행을 한꺼번에 붙여도, 같은 칸에 하나씩 차례로 붙여도 한 사례로 합친다(2026-11-24, 종전 토지/건물 두 칸)
   h+='<tr><th class="rowh" style="font-weight:600;color:#475569;font-size:11px" title="KAIS 실거래 엑셀의 토지 행·건물 행을 머리글째 복사해 붙이세요. 한꺼번에 붙여도 되고, 같은 칸에 토지 → 건물 순서로 하나씩 붙여도 한 사례로 합쳐집니다.">kais</th>'+TRADES.map(function(c,i){
     return '<td class="kp-c"><textarea class="kp" rows="1" placeholder="kais붙여넣기" data-i="'+i+'" title="KAIS 실거래 엑셀의 토지·건물 행을 머리글째 복사해 여기에 Ctrl+V — 이 열에 채워지고, 건축물대장(주구조)·토지특성(도로교통)을 자동으로 조회해 대조합니다" onpaste="kaisPaste(event,'+i+')" onkeydown="if(event.key===\'Enter\')event.preventDefault()"></textarea></td>';}).join('')+'</tr>';
+  // 토지만 거래 — 체크하면 이 사례의 건물 칸(건물면적·사용승인일·주구조·재조달원가·내용연수·잔존연수·건물단가·건물금액)이
+  // 의견서 거래사례 표에 '-'로 나가고 건물금액 0(총액 = 토지금액)으로 계산된다(2026-12-02 사용자 요청, 안성 보동리)
+  h+='<tr><th class="rowh" title="토지만의 거래(나지 등)면 체크 — 의견서 거래사례 표의 건물 칸이 모두 -로 나가고, 건물금액 0(총 거래금액 = 토지금액)으로 계산합니다">토지만<br>거래</th>'+TRADES.map(function(c,i){
+    return '<td class="op-c"><label><input type="checkbox" class="lo-ck" '+(c.landOnly?'checked ':'')+'onchange="togTradeLandOnly('+i+',this.checked)"><span>토지만</span></label></td>';}).join('')+'</tr>';
   TRADE_ROWS.forEach(function(r){
-    h+='<tr><th class="rowh">'+r[0]+(r[1]==='road'?roadAutoBtn('t'):r[1]==='struct'?chkBtn():'')+'</th>';
+    h+='<tr'+(TRADE_BLD_KEYS.indexOf(r[1])>=0?' data-bld="1"':'')+'><th class="rowh">'+r[0]+(r[1]==='road'?roadAutoBtn('t'):r[1]==='struct'?chkBtn():'')+'</th>';
     TRADES.forEach(function(c,i){h+=tradeCell(c,i,r);});
     h+='</tr>';
   });
@@ -2983,6 +2992,9 @@ function renderTrade(){
   // 끈 사례 열은 흐리게(의견서 표시 칸만 또렷이)
   hidT.forEach(function(off,i){if(!off)return;
     Array.prototype.forEach.call(tblT.rows,function(tr){var cell=tr.cells[i+1];if(cell&&!cell.classList.contains('op-c'))cell.classList.add('op-off');});});
+  // 토지만 거래 사례는 건물 칸을 흐리게
+  TRADES.forEach(function(c,i){if(!c||!c.landOnly)return;
+    Array.prototype.forEach.call(tblT.querySelectorAll('tr[data-bld]'),function(tr){var cell=tr.cells[i+1];if(cell)cell.classList.add('op-off');});});
   renderTradePick();
   fixStaleTimeMeta();
   markFutureCases();

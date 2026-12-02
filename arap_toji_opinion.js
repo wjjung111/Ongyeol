@@ -92,7 +92,10 @@ function tradeMap(c,n){
   var keys={건물단가:'bldUnit',건물금액:'bldAmt',토지금액:'landAmt',토지단가:'landUnit'};
   Object.keys(keys).forEach(function(k){m[prefix+k]=active?(cal[keys[k]]?money(cal[keys[k]]):'-'):'';});
   // 토지만 — 거래사례 표의 건물 칸(8줄)은 남기고, 토지만의 거래라 비어 있는 칸은 '-'(토지만 정답 샘플과 같게)
-  if(active&&typeof LAND_ONLY!=='undefined'&&LAND_ONLY)['건물면적','승인일','주구조','재조달','내용연수','잔존연수','건물단가','건물금액'].forEach(function(k){
+  var bk=['건물면적','승인일','주구조','재조달','내용연수','잔존연수','건물단가','건물금액'];
+  // 사례마다 「토지만 거래」를 체크했으면 건물 칸은 값이 있어도(내용연수 기본 40 등) 모두 '-'(2026-12-02 사용자 요청)
+  if(active&&c.landOnly)bk.forEach(function(k){m[prefix+k]='-';});
+  else if(active&&typeof LAND_ONLY!=='undefined'&&LAND_ONLY)bk.forEach(function(k){
     if(!String(m[prefix+k]||'').trim())m[prefix+k]='-';});
   m[prefix+'비고']=text(c.note).trim();
   return m;
@@ -1169,7 +1172,47 @@ function opinionXml(xml,data){
       var j=josaEul(prev.textContent);if(j&&j!==m[1])t.textContent=j+t.textContent.slice(1);
     });
   });
+  // 좁은 표 칸(시점수정 기호·개별요인 사례토지기호 등)의 「거래사례#1」은 「거래사례」 줄바꿈 「#1」 —
+  // 칸 너비에 걸려 '#'만 윗줄에 남고 번호만 아랫줄로 떨어지지 않게(2026-12-02 사용자 요청). 넓은 칸(거래사례 표 머리)은 한 줄 그대로.
+  descendants(doc,'tc').forEach(function(tc){
+    var sz=children(tc,'cellSz')[0];if(!sz||Number(sz.getAttribute('width'))>9000)return;
+    descendants(tc,'t').forEach(function(t){
+      var m=/^((?:거래|평가)사례)\s*(#\w+)$/.exec(t.textContent.trim());if(!m)return;
+      while(t.firstChild)t.removeChild(t.firstChild);
+      t.appendChild(doc.createTextNode(m[1]));
+      t.appendChild(doc.createElementNS(t.namespaceURI,(t.prefix?t.prefix+':':'')+'lineBreak'));
+      t.appendChild(doc.createTextNode(m[2]));
+      var p=t.parentNode;while(p&&p.localName!=='p')p=p.parentNode;if(p)children(p,'linesegarray').forEach(function(n){n.remove();});
+    });
+  });
   return new XMLSerializer().serializeToString(doc);
+}
+// 제목·소제목(1) / (1) / 가. / ■ / ㈀ …)이 쪽 끝에 혼자 남지 않게 「다음 문단과 함께」(keepWithNext)를 건다(2026-12-02 사용자 요청 —
+// 「7) 토지단가의 결정」이 쪽 맨 아래에 남고 표는 다음 쪽). 본문과 같은 문단모양을 쓰는 제목이 많아 제목 문단만 복제본으로 바꾼다.
+// 복제본은 반드시 paraProperties 맨 끝에 — 한글은 목록 순서로 읽어 중간에 끼우면 뒤 번호가 전부 밀려 서식이 깨진다.
+var HEAD_RE=/^\s*(■|\([ㄱ-ㅎ]\)|[㈀-㈍]|\(\d+\)|\d+\)|\d+\.\s|[가-하]\.\s|[ⅠⅡⅢⅣⅤⅥⅦ]\.)/;
+function keepHeadings(header,sections){
+  var P=new DOMParser(),S=new XMLSerializer(),hd=P.parseFromString(header,'application/xml');
+  // header.xml은 hh 네임스페이스라 descendants/children(HP 전용) 대신 localName으로 찾는다
+  var all=function(el,n){return Array.from(el.getElementsByTagName('*')).filter(function(e){return e.localName===n;});};
+  var kids=function(el,n){return Array.from(el.children).filter(function(e){return e.localName===n;});};
+  var props=all(hd,'paraProperties')[0];if(!props)return {header:header,sections:sections};
+  var byId={},next=0,clone={},n=0;
+  kids(props,'paraPr').forEach(function(pp){var id=Number(pp.getAttribute('id'));byId[id]=pp;next=Math.max(next,id+1);});
+  var out=sections.map(function(x){var doc=P.parseFromString(x,'application/xml'),hit=false;
+    children(doc.documentElement,'p').forEach(function(p){   // 본문 바로 아래 문단만(표 안 글자 제외)
+      if(descendants(p,'tbl').length||descendants(p,'pic').length)return;
+      var t=descendants(p,'t').map(function(e){return e.textContent;}).join('');
+      if(!HEAD_RE.test(t)||t.trim().length>45)return;
+      var id=Number(p.getAttribute('paraPrIDRef')),pp=byId[id],bs=pp&&all(pp,'breakSetting')[0];
+      if(!bs||bs.getAttribute('keepWithNext')==='1')return;
+      if(clone[id]==null){var c=pp.cloneNode(true);c.setAttribute('id',String(next));all(c,'breakSetting')[0].setAttribute('keepWithNext','1');
+        props.appendChild(c);clone[id]=next++;n++;}
+      p.setAttribute('paraPrIDRef',String(clone[id]));hit=true;});
+    return hit?S.serializeToString(doc):x;});
+  if(!n)return {header:header,sections:sections};
+  props.setAttribute('itemCnt',String(kids(props,'paraPr').length));
+  return {header:S.serializeToString(hd),sections:out};
 }
 async function buildOpinion(b64,data){
   var A=window.ArapCheonggu,bin=atob(b64),bytes=Uint8Array.from(bin,function(c){return c.charCodeAt(0);});
@@ -1182,6 +1225,7 @@ async function buildOpinion(b64,data){
   if(head){var r=addTwinCharPrs(dec.decode(head.data),xmls);head.data=enc.encode(r.header);xmls=r.sections;}
   // 표 테두리 통일(겉 0.4mm·본문 #A6A6A6·본문 줄 사이 0.12mm — 사용자 서식 2026-11-23, arap_tbl_border.js)
   if(head&&window.ArapTblBorder){var tb=ArapTblBorder.apply(dec.decode(head.data),xmls);head.data=enc.encode(tb.header);xmls=tb.sections;}
+  if(head){var kh=keepHeadings(dec.decode(head.data),xmls);head.data=enc.encode(kh.header);xmls=kh.sections;}
   secs.forEach(function(e,i){e.data=enc.encode(xmls[i]);});
   // 미리보기에는 원본 템플릿의 토큰이나 예전 샘플이 남지 않게 한다.
   entries=entries.filter(function(e){return e.name!=='Preview/PrvImage.png';});
@@ -1190,7 +1234,7 @@ async function buildOpinion(b64,data){
   var mi=entries.findIndex(function(e){return e.name==='mimetype';});if(mi>0)entries.unshift(entries.splice(mi,1)[0]);
   return A.createZipStored(entries);
 }
-window.ArapTojiOpinion={data:opinionData,build:buildOpinion,xml:opinionXml};
+window.ArapTojiOpinion={data:opinionData,build:buildOpinion,xml:opinionXml,keepHeadings:keepHeadings};
 window.downloadOpinion=async function(){
   var btn=document.getElementById('btnOpinion'),status=document.getElementById('op_status');
   btn.disabled=true;status.textContent='의견서를 만드는 중…';
