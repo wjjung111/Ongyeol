@@ -3459,16 +3459,16 @@ function apprSym(i){return APPR_SYM[i]||String(i+1);}
 function addAppr(){APPRS.push({no:apprSym(APPRS.length),use:'2종일주',jimok:'대'});renderAppr();syncPick();saveForm();}
 
 // ── 평가사례 행 이동 (왼쪽 ⠿ 손잡이를 끌어서 위아래로) ──
-// 기호가 모두 기본 순서(a·b·c…) 그대로면 자리 순서대로 다시 매기고,
-// 직접 고쳐 둔 기호가 하나라도 있으면 손대지 않는다(의견서에 쓰는 기호를 말없이 바꾸지 않으려고).
+// 옮기거나 지우면 기호는 늘 자리 순서대로 a·b·c… 다시 매긴다(2026-12-02 사용자 — 전엔 직접 고친 기호가 하나라도 있으면
+// 그대로 둬서, 한 번 어긋나면 옮겨도 순서가 안 맞았음). 기호 칸은 그 뒤에도 자유 수정.
 function apprSymsAuto(){return APPRS.every(function(a,i){return !hasV(a.no)||a.no===apprSym(i);});}
+function apprRenum(){APPRS.forEach(function(a,i){if(hasV(a.no)||apprHasData(a))a.no=apprSym(i);});}
 function moveAppr(f,t){
   f=+f;t=+t;
   if(!(f>=0&&t>=0)||f===t||f>=APPRS.length||t>=APPRS.length)return;
-  var auto=apprSymsAuto();
   APPRS.splice(t,0,APPRS.splice(f,1)[0]);
   if(ETC.type==='a')ETC.idx=idxAfterMove(ETC.idx,f,t);
-  if(auto)APPRS.forEach(function(a,i){if(hasV(a.no)||apprHasData(a))a.no=apprSym(i);});
+  apprRenum();
   renderAppr();syncPick();calcGongsi();saveForm();
   var msg=document.getElementById('pApprMsg');
   if(msg){msg.className='pst ok';
@@ -3496,6 +3496,7 @@ function delAppr(i){
   if(APPRS.length<=3){APPRS[i]={};renderAppr();syncPick();calcGongsi();saveForm();return;}
   APPRS.splice(i,1);
   if(ETC.type==='a')ETC.idx=idxAfterDel(ETC.idx,i);
+  apprRenum();   // 지워도 아래 기호가 당겨짐(a·b·d → a·b·c)
   renderAppr();syncPick();calcGongsi();saveForm();
 }
 // 행별 kapa hub 붙여넣기: 붙인 행부터 차례로 채운다(여러 건이면 아래 행으로, 모자라면 행 추가). 기호는 행 순서대로 a,b,c…

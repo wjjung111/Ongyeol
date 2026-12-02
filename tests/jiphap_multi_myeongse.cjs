@@ -70,7 +70,7 @@ await page.waitForFunction(()=>Array.from(document.querySelectorAll('#root-multi
 await page.evaluate(()=>{const c=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){window.__dlName=this.download;return c.call(this);};});
 const dl=page.waitForEvent('download');await scope.getByRole('button',{name:'명세표(excel)',exact:true}).click();const d=await dl;await d.saveAs(path.join(out,'ui.xlsx'));assert.equal(await page.evaluate(()=>window.__dlName),'4. 명세표_검증용 의뢰인.xlsx');   // 헤드리스 Chromium은 blob 다운로드 이름을 'download'로 주므로 앵커의 파일명을 본다
 assert.equal(await scope.getByRole('button',{name:'요항표',exact:true}).count(),1);   // 여러 호수 요항표(2026-11-17)
-await scope.getByText('1. 접수 · 대상물건',{exact:true}).click();assert.equal(await scope.locator('div',{hasText:/^대지권비율 분모\(등기\)/}).locator('input').last().inputValue(),'1064.5');
+await scope.getByText('1. 접수 · 대상물건',{exact:true}).click();assert.equal(await scope.locator('div',{hasText:/^대지권비율 분모\(등기\)/}).locator('input').last().inputValue(),'1,064.5');   // 화면은 천 단위 콤마(2026-12-02), 저장값은 1064.5
 console.log('PASS 화면 버튼 다운로드 / 요항표 버튼 없음 / 분모 칸');
 assert.deepEqual(errors,[]);
 }finally{await browser.close();server.close();}})().catch(e=>{console.error(e);server.close();process.exitCode=1;});

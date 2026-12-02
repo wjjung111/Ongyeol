@@ -48,7 +48,7 @@
 | `arap_addr.js` | 도로명주소 → 지번 → PNU(`ArapAddr.resolve`). 토지건물·기준시가·집합건물_기준시가·건축물대장·토지조회 |
 | `arap_purpose_law.js` | 의견서 「1. 감정평가의 목적」 — 평가목적에 자산재평가면 상증세법 → 「주식회사 등의 외부감사에 관한 법률」상 유형자산, 담보면 「담보 목적의 감정평가임」. `arapPurposeDoc` = 서류에 찍을 평가목적(평가구분 담보 → 담보). 토건 의견서·집건 단일·여러 호수 |
 | `arap_date.js` | `data-date` 날짜칸 자동 정리(20260501 → 2026.05.01) |
-| `arap_comma.js` | 금액·단가·면적 칸 천 단위 콤마(치는 동안, 커서 유지). 적용 칸은 화면이 고름 — `data-comma` 또는 `window.ARAP_COMMA_MATCH`(토건: `COMMA_IDS`·`COMMA_ON`). 연도·지번·날짜·보정치엔 안 붙임. 토지건물 |
+| `arap_comma.js` | 금액·단가·면적 칸 천 단위 콤마(치는 동안, 커서 유지). 적용 칸은 화면이 고름 — `data-comma` 또는 `window.ARAP_COMMA_MATCH`(토건: `COMMA_IDS`·`COMMA_ON`). 연도·지번·날짜·보정치엔 안 붙임. 토지건물·집건·입주권(React는 칸에 `data-comma` + 보이는 값 `cIn`·저장 `cOut` = 콤마 없음) |
 | `arap_storage.js` | 저장공간 가득 참 대비(임시 칸·이전 버전부터 비움, 건·메모·목록은 안 지움) |
 | `arap_casebak.js` | 집건·입주권 저장 안전장치(「💾 저장」 확정, 번호 충돌 거절, 건별 이전 버전) |
 | `arap_sync.js` | 저장건 GitHub 비공개 Gist 백업 + 토큰을 크롬 비밀번호 관리자에 |
