@@ -5,7 +5,7 @@
   - 브라우저마다 최초 1회 접속코드를 맞히면 저장(localStorage 'arap-access-ok')되고 다시 묻지 않는다.
   - 코드 원문은 파일에 넣지 않고 SHA-256 해시만 둔다. 코드를 바꾸려면 아래 ARAP_ACCESS_HASH 값을 새 코드의 해시로 교체.
     (해시 만들기: 이 파일이 로드된 페이지의 개발자도구 콘솔에서  arapSha256("새코드").then(console.log) )
-  - arm_시점수정.html·건축물대장.html(이름 게이트)과 관리자.html(수신함이 비밀번호 검증)에는 붙이지 않는다.
+  - 시점수정 계산기·건축물대장.html(이름 게이트)과 관리자.html(수신함이 비밀번호 검증)에는 붙이지 않는다.
   - 사용 방법: <body> 바로 다음 줄에  <script src="arap_access.js"></script>
 */
 (function(){
@@ -77,7 +77,7 @@
     '<div id="arap-access-msg" style="height:18px;margin-top:8px;font-size:12px;color:#f87171;"></div>'+
     '<button id="arap-access-btn" type="button" style="margin-top:10px;width:100%;padding:11px;font-size:15px;font-weight:700;color:#fff;background:#2563eb;border:none;border-radius:8px;cursor:pointer;font-family:inherit;">입장</button>'+
     '</div>'+
-    '<div style="margin-top:22px;font-size:12px;color:#94a3b8;">감정평가사 전용 화면입니다. 시점수정 계산기는 <a href="arm_시점수정.html" style="color:#60a5fa;text-decoration:none;">여기</a>에서 누구나 쓸 수 있습니다.</div>'+
+    '<div style="margin-top:22px;font-size:12px;color:#94a3b8;">감정평가사 전용 화면입니다.</div>'+
     '</div>';
   function mount(){
     if(!document.body){setTimeout(mount,10);return;}
