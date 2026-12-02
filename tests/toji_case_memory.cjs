@@ -30,7 +30,7 @@ const server=http.createServer((req,res)=>{const n=decodeURIComponent(req.url.sp
     // ── 거래사례비교법: #1에 입력 → #2로 → 다른 값 → #1로 복귀 ──
     await set('ga_sajeong','0.95');await set('ga_area','1.02');await set('ga_opinion','사례1 의견');
     await page.evaluate(()=>{LANDS[0].gaf=['1.05','1','1','1','1','1'];LANDS[1].gaf=['0.98','1','1','1','1','1'];LANDS[0].gaApply='1234000';calcGeorae();});
-    await page.evaluate(()=>document.querySelectorAll('input[name="pickTradeGa"]')[1].click());   // 거래사례 표 라디오 → pickGa(1)
+    await page.evaluate(()=>{const s=document.querySelector('#tblTrade select[onchange^="setGaBonjeon(1,"]');s.value='all';s.dispatchEvent(new Event('change'));});   // 거래사례 표 「거래사례 선정」 #2 → 전체(본건 필지 둘이라 본건 기호 고르기, 2026-12-02) → pickGa(1)
     assert.equal(await page.evaluate(()=>GA.idx),1);
     assert.equal(await val('ga_sajeong'),'0.95','기억 없는 사례로 바꾸면 지금 값이 그대로 남는다');
     await set('ga_sajeong','1.10');await set('ga_area','0.90');await set('ga_opinion','사례2 의견');

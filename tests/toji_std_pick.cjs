@@ -34,7 +34,7 @@ const server=http.createServer((req,res)=>{const n=decodeURIComponent(req.url.sp
     setStdCase('etc','t',1,'1');
   });
   const st=()=>page.evaluate(()=>({multi:stdMulti(),act:stdAct(),rowStd:GONGSI_RESULT.rows.map(r=>r.stdIdx),
-    tradeSel:document.querySelectorAll('#tblTrade select.std-pick').length,tradeRadio:document.querySelectorAll('#tblTrade input[name="pickTrade"]').length,
+    tradeSel:document.querySelectorAll('#tblTrade select[onchange^="setStdCase"]').length,tradeRadio:document.querySelectorAll('#tblTrade input[name="pickTrade"]').length,
     landSel:document.querySelectorAll('#landTbl select, #landBody select').length,
     chk:[...document.querySelectorAll('#stdTbl input[type=checkbox]')].map(c=>c.checked),
     etc:ETC.type+ETC.idx,blocks:ETC_BLOCKS.length,price:GONGSI_RESULT.rows.map(r=>r.price)}));
