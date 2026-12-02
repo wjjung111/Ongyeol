@@ -229,11 +229,34 @@ function floorMap(r){
     '층1_내용연수':text(r.life),'층1_경과연수':text(r.elapsed),'층1_유효경과연수':text(r.eff!=null?r.eff:r.elapsed),'층1_잔가율':r.remaining+'/'+r.life,
     '층1_적용단가':money(r.apply),'층1_금액':money(r.total)};
 }
+// 일부만 평가하는 건물(평가외 층이 섞였거나 사정면적 < 공부면적인 층이 있음) — 개요 표를 층마다 한 줄로 펼친다.
+// 일련번호·소재지·사용승인일은 그 동의 줄들에 걸쳐 세로로 합치고(bldRuns), 비고는 평가하는 층 「평가대상」(굵게) / 평가외 층 「감정평가 외」.
+// (2026-12-02 사용자 요청, 안성 보동리 기숙사 — 「일부 감정평가 외(197.46㎡)」만으론 어느 층을 평가했는지 안 보였음)
+function bldPartial(g){
+  var out=g.rows.filter(function(r){return r.out;}).length;
+  if(out===g.rows.length)return false;   // 동 전체가 평가외면 한 줄 「감정평가 외」 그대로
+  return out>0||g.rows.some(function(r){return r.gongbu!=null&&r.gongbu>0&&r.size<r.gongbu-0.005;});
+}
+function floorRowMap(base,r){
+  var d=r.data,m=Object.assign({},base);
+  m['건물_구조']=text(d['구조'])||base['건물_구조'];m['건물_층수']=text(d['층별']);m['건물_용도']=text(d['용도'])||base['건물_용도'];
+  m['건물_면적']=area(r.gongbu!=null?r.gongbu:r.size);m['건물_사정면적']=r.out?'-':area(r.size);
+  m['건물_비고']=r.out?'감정평가 외':'평가대상';m._target=!r.out;return m;
+}
 function buildingMaps(rows){
   var groups=[];
   rows.forEach(function(r){var key=text(r.data['동'])||'가',g=groups.find(function(x){return x.key===key;});
     if(!g){g={key:key,rows:[]};groups.push(g);}g.rows.push(r);});
-  return groups.map(function(g){
+  var maps=[],runs=[],partial=false;
+  groups.forEach(function(g){var base=groupMap(g);
+    if(!bldPartial(g)){maps.push(base);return;}
+    partial=true;runs.push([maps.length,g.rows.length]);
+    g.rows.forEach(function(r){maps.push(floorRowMap(base,r));});});
+  maps._runs=partial?runs:null;
+  if(partial){var sum=function(f){return rows.reduce(function(s,r){return s+f(r);},0);};
+    maps._sum={gongbu:area(sum(function(r){return r.gongbu!=null?r.gongbu:r.size;})),size:area(sum(function(r){return r.out?0:r.size;}))};}
+  return maps;
+  function groupMap(g){
     var unique=function(k){return Array.from(new Set(g.rows.map(function(r){return text(r.data[k]);}).filter(Boolean))).join(', ');};
     // 건물 소재지·지번은 토지 표와 같은 표기(동명 + 지번). 층별 행에 값이 있으면 그것을, 없으면 첫 필지 토지 값을 쓴다.
     var land=LANDS[0]||{},first=(g.rows[0]&&g.rows[0].data)||{};
@@ -249,7 +272,7 @@ function buildingMaps(rows){
         var a=o.reduce(function(s,r){return s+(r.outSize||0);},0);return (o.length===g.rows.length?'감정평가 외':'일부 감정평가 외')+(a&&o.length<g.rows.length?'('+area(a)+'㎡)':'');})(),
       // 도로명주소 — 건물만 양식의 소재지 칸(지번 아래 [도로명주소] 줄). 칸이 비면 토지 조회 때 받은 값(명세표와 같은 규칙)
       '건물_도로명':bldRoad()};
-  });
+  }
 }
 function bldRoad(){return text(val('bt_roadAddr')).trim()||text((LANDS[0]||{}).roadAddr).trim();}
 // 서류에 찍을 평가목적 — 평가구분 담보 + 평가목적 기본값이면 담보(arap_purpose_law.js, 2026-11-16)
@@ -797,6 +820,43 @@ function appendSumRow(tbl,values){
   var host=tbl.parentNode;while(host&&!(host.namespaceURI===HP&&host.localName==='p'))host=host.parentNode;
   if(host)children(host,'linesegarray').forEach(function(n){n.remove();});
 }
+// 건물 개요 표 층별 줄(buildingMaps._runs) — 줄 높이를 낮추고(한 쪽에 들어가게), 공부면적·비고 칸을 넓히고(「1,147.70」「감정평가 외」 한 줄),
+// 평가대상 비고 굵게 → 합계 줄(일련번호~용도 가로 합침) → 동마다 일련번호·소재지·사용승인일 세로 합침. 열 순서는 양식 그대로(0번호 1소재지 … 6승인일 7비고).
+var BLD_ROW_H=3401;
+function bldFloorRows(tbl,maps,state){
+  var trs=children(tbl,'tr'),body=trs.slice(1,1+maps.length);
+  var cellsAt=function(col){return descendants(tbl,'tc').filter(function(c){return children(c,'cellAddr')[0].getAttribute('colAddr')===String(col);});};
+  var wOf=function(col){var c=cellsAt(col)[0];return c?Number(children(c,'cellSz')[0].getAttribute('width')):0;};
+  var setW=function(col,w){cellsAt(col).forEach(function(c){children(c,'cellSz')[0].setAttribute('width',String(w));});};
+  // 넓힐 칸: 공부면적(4) 5349, 비고(7) 7000까지 — 사용승인일(6, 6100까지) → 구조(2, 9000까지) → 소재지(1, 5043까지) → 용도(3, 6600까지) 순서로 덜어 온다
+  [[4,5349],[7,7000]].forEach(function(t){var need=t[1]-wOf(t[0]);
+    [[6,6100],[2,9000],[1,5043],[3,6600]].forEach(function(s){if(need<=0)return;var give=Math.min(need,Math.max(0,wOf(s[0])-s[1]));
+      if(give>0){setW(s[0],wOf(s[0])-give);setW(t[0],wOf(t[0])+give);need-=give;}});});
+  var sz=children(tbl,'sz')[0],saved=0;
+  body.forEach(function(tr){var h=0;children(tr,'tc').forEach(function(c){var s=children(c,'cellSz')[0],old=Number(s.getAttribute('height'));h=Math.max(h,old);
+    if(old>BLD_ROW_H)s.setAttribute('height',String(BLD_ROW_H));});saved+=Math.max(0,h-BLD_ROW_H);});
+  if(sz&&saved)sz.setAttribute('height',String(Math.max(0,Number(sz.getAttribute('height'))-saved)));
+  // 용도 「다가구주택(3가구)」처럼 괄호가 붙은 긴 말은 괄호 앞에서 두 줄로(칸이 좁아 「(3가 / 구)」로 끊기지 않게)
+  body.forEach(function(tr){children(tr,'tc').forEach(function(c){
+    if(children(c,'cellAddr')[0].getAttribute('colAddr')!=='3')return;
+    // 칸 글자는 아직 자리표시({{__opN}}) — 값은 state.map에 있고 맨 끝에 채워진다
+    var ts=descendants(c,'t');if(ts.length!==1)return;var km=/^\{\{(__op\d+)\}\}$/.exec(ts[0].textContent.trim());if(!km||!state)return;
+    var mm=/^(.{3,}?)\s*(\([^()]+\))$/.exec(text(state.map[km[1]]).trim());if(!mm)return;
+    var p=ts[0].parentNode;while(p&&!(p.namespaceURI===HP&&p.localName==='p'))p=p.parentNode;if(!p)return;
+    var p2=p.cloneNode(true),k2='__op'+(state.seq++);state.map[km[1]]=mm[1];state.map[k2]=mm[2];
+    descendants(p2,'t')[0].textContent='{{'+k2+'}}';p.parentNode.insertBefore(p2,p.nextSibling);clearLines(c);});});
+  body.forEach(function(tr,i){if(!maps[i]._target)return;children(tr,'tc').forEach(function(c){
+    if(children(c,'cellAddr')[0].getAttribute('colAddr')==='7')descendants(c,'run').forEach(function(run){if(descendants(run,'t').length)markRun(run,'b');});});});
+  if(maps._sum){
+    appendSumRow(tbl,['합계','','','',maps._sum.gongbu,maps._sum.size,'-','-']);
+    var all=children(tbl,'tr'),last=all[all.length-1],tcs=children(last,'tc'),w=0;
+    tcs.slice(0,4).forEach(function(c){w+=Number(children(c,'cellSz')[0].getAttribute('width'));});
+    children(tcs[0],'cellSpan')[0].setAttribute('colSpan','4');children(tcs[0],'cellSz')[0].setAttribute('width',String(w));
+    tcs.slice(1,4).forEach(function(c){c.remove();});
+  }
+  var keep={};for(var c=0;c<8;c++)keep[String(c)]=[0,1,6].indexOf(c)<0;
+  maps._runs.forEach(function(rn){mergeRows(tbl,1+rn[0],rn[1],keep);});
+}
 // 일단지 — 늘어난 필지 행들에서 '공통' 열을 세로로 합친다.
 // 한글 표는 합친 칸만 남기고(rowSpan=N) 아래 행의 같은 열 칸은 아예 없앤다(양식의 표준지 표와 같은 모양).
 function mergeRows(tbl,start,n,keepCols){
@@ -948,6 +1008,7 @@ function opinionXml(xml,data){
       if(hasToken(tbl,'건물_도로명')&&!data.bldRoad)descendants(tbl,'p').filter(function(p){
         return !descendants(p,'tbl').length&&(p.textContent.trim()==='[도로명주소]'||p.textContent.indexOf('{{건물_도로명}}')>=0);}).forEach(function(p){p.remove();});
       resizeRows(tbl,1,1,1,data.buildings.length?data.buildings:[blankMap(tbl)],state);
+      if(data.buildings._runs)bldFloorRows(tbl,data.buildings,state);
     }
     else if(hasToken(tbl,'공시시점_설명'))resizeRows(tbl,1,1,1,data.standards,state);
     // 본건/표준지 개별요인 표: 필지마다 [요인 행 + 의견 행] 두 줄 묶음으로 늘린다(일련번호 칸은 두 줄 세로 병합)
