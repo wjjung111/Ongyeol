@@ -189,6 +189,18 @@ function splitUsestate(doc){
   });
   p.remove();
 }
+// 이용상태 문장 앞말 — 양식의 「공부상 {{요항_이용상태}}로 이용 중임.」에서 「공부상」을 요항표 탭 칸(y_usestatePre)대로.
+// 비우면 양식 그대로(공부상). splitUsestate보다 먼저 — 여러 항목으로 나눌 때 첫 줄이 이 글자를 복제한다.
+function setUsestatePre(doc){
+  var pre=String(cgVal('y_usestatePre')||'').trim();if(!pre||pre==='공부상')return;
+  var tok='{{요항_이용상태}}';
+  var t=Array.from(doc.getElementsByTagNameNS('*','t')).find(function(n){return n.textContent.indexOf(tok)>=0;});if(!t)return;
+  var p=t.parentNode;while(p&&p.localName!=='p')p=p.parentNode;if(!p)return;
+  var hit=Array.from(p.getElementsByTagNameNS('*','t')).find(function(n){return n.textContent.indexOf('공부상')>=0&&n.textContent.indexOf(tok)<0;})||(t.textContent.indexOf('공부상')>=0?t:null);
+  if(!hit)return;
+  hit.textContent=hit.textContent.replace('공부상',pre);
+  Array.from(p.getElementsByTagNameNS('*','linesegarray')).forEach(function(n){n.remove();});
+}
 // 교통상황 문장 "…진출입이 가능하며, 인근에 {{요항_교통}}…"의 '인근에'를 요항표 탭 드롭다운(인근에/근거리에)대로 바꾼다.
 function setTrafficNear(doc){
   var near=cgVal('y_trafficNear');if(!near||near==='인근에')return;
@@ -351,6 +363,7 @@ async function buildYohang(){
     singleLandSentences(d,red);   // 남은(1필지·일단지) 문단 — 맹지·직접 입력·문장형 이용상황
     dropSecondRoad(d);
     setTrafficNear(d);
+    setUsestatePre(d);
     splitUsestate(d);
     Array.from(d.getElementsByTagNameNS('*','run')).filter(function(r){return red.has(r.getAttribute('charPrIDRef'));}).forEach(function(r){
       Array.from(r.getElementsByTagNameNS('*','t')).forEach(function(t){
