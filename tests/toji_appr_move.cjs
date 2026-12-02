@@ -69,15 +69,15 @@ const server=http.createServer((req,res)=>{const n=decodeURIComponent(req.url.sp
   assert.ok(drag.over.includes('dragover'),'끄는 동안 놓을 자리가 표시된다');
   assert.equal(drag.leftover,0,'놓은 뒤 표시가 남지 않는다');
 
-  // ④ 기호를 직접 고쳐 뒀으면 건드리지 않는다
+  // ④ 기호가 순서와 어긋나 있어도(직접 고침·옛 건) 옮기면 자리 순서대로 a·b·c (2026-12-02 사용자 — 전엔 그대로 둠)
   const custom=await page.evaluate(()=>{
-    APPRS[0].no='㉮';APPRS[1].no='㉯';APPRS[2].no='㉰';renderAppr();
+    APPRS[0].no='c';APPRS[1].no='a';APPRS[2].no='b';renderAppr();
     moveAppr(0,2);
     return {order:APPRS.map(a=>a.loc),syms:APPRS.map(a=>a.no),msg:document.getElementById('pApprMsg').textContent};
   });
   console.log('④ 직접 적은 기호',custom);
   assert.deepEqual(custom.order,['나동 2-2','다동 3-3','가동 1-1']);
-  assert.deepEqual(custom.syms,['㉯','㉰','㉮'],'기호는 사례를 따라간다(다시 매기지 않음)');
+  assert.deepEqual(custom.syms,['a','b','c'],'옮기면 늘 자리 순서대로');
   assert.equal(custom.msg,'✅ 평가사례 1행 → 3행');
 
   // ⑤ 저장·복원 후에도 순서·기호가 유지된다
@@ -88,7 +88,10 @@ const server=http.createServer((req,res)=>{const n=decodeURIComponent(req.url.sp
   });
   console.log('⑤ 저장·복원',round);
   assert.deepEqual(round.order,['나동 2-2','다동 3-3','가동 1-1']);
-  assert.deepEqual(round.syms,['㉯','㉰','㉮']);
+  assert.deepEqual(round.syms,['a','b','c']);
+  // ⑤-2 지우면 아래 기호가 당겨짐
+  const del=await page.evaluate(()=>{APPRS.push({no:'d',loc:'라동 4-4',unit:'4,000,000'});renderAppr();delAppr(1);return APPRS.map(a=>a.no+':'+a.loc);});
+  assert.deepEqual(del,['a:나동 2-2','b:가동 1-1','c:라동 4-4']);
 
   // ⑥ 그밖의요인 적용사례가 평가사례일 때 단가가 옮긴 뒤에도 그 사례를 가리킨다
   const unit=await page.evaluate(()=>{

@@ -11,6 +11,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
+<script src="arap_comma.js"></script><!-- 금액·단가·면적 칸 천 단위 콤마(치는 동안) — data-comma 칸만 -->
 <script src="arap_storage.js"></script><!-- 저장공간 가득 참 대비: 임시 칸·옛 이전 버전을 비우고 다시 저장, 그래도 안 되면 빨간 띠+파일로 받기 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>집합건물</title>
@@ -1041,6 +1042,7 @@ const parseNrCapDetail=(text)=>{
 // 숫자 콤마 포맷 (소수점 유지)
 const fmtNumComma=v=>{if(v==null||v==="")return"";const s=String(v);const parts=s.split(".");const intPart=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,",");return parts.length>1?intPart+"."+parts[1]:intPart;};
 const pNum=v=>{if(v==null)return null;const s=String(v).replace(/,/g,"").trim();const n=parseFloat(s);return isNaN(n)?null:n;};
+const cIn=v=>fmtNumComma(String(v??"").replace(/,/g,""));const cOut=v=>String(v??"").replace(/,/g,"");   // 천 단위 콤마 칸(arap_comma.js, 2026-12-02): 보이는 값 / 저장값(콤마 없음)
 const pStr=v=>(v==null?"":String(v).trim());
 const fmtDate=v=>{const s=pStr(v);if(!s)return"";return s.replace(/-/g,".");};
 const autoDateFmt=v=>{const s=String(v).replace(/[^0-9.]/g,"");if(/^\d{8}$/.test(s))return s.slice(0,4)+"."+s.slice(4,6)+"."+s.slice(6,8);return s;};
@@ -1340,7 +1342,7 @@ const S={
 const AUTO_HL={background:"#fff7ed",border:"1.5px solid #fb923c"}; // 자동인식 칸 강조 — 사용자가 수정하거나 [검토 완료] 누를 때까지 유지
 function AutoTag(){return(<span style={{marginLeft:4,padding:"1px 5px",borderRadius:8,background:"#ffedd5",color:"#c2410c",fontSize:9,fontWeight:700,whiteSpace:"nowrap",verticalAlign:"middle"}}>자동인식</span>);}
 // tabFill: 빈 칸에서 Tab을 누르면 연회색 안내 글씨(placeholder) 그대로 채운다 (토지건물과 동일)
-function F({label,value,onChange,w,placeholder,auto,tabFill}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={value||""} onChange={e=>onChange(e.target.value)} onKeyDown={tabFill?(e=>{if(e.key==="Tab"&&!e.shiftKey&&!String(e.target.value||"").trim()&&placeholder)onChange(placeholder);}):undefined} placeholder={placeholder}/></div>);}
+function F({label,value,onChange,w,placeholder,auto,tabFill,comma}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input data-comma={comma?"":undefined} style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={comma?cIn(value):(value||"")} onChange={e=>onChange(comma?cOut(e.target.value):e.target.value)} onKeyDown={tabFill?(e=>{if(e.key==="Tab"&&!e.shiftKey&&!String(e.target.value||"").trim()&&placeholder)onChange(placeholder);}):undefined} placeholder={placeholder}/></div>);}
 // 달력 팝업 — 날짜칸 포커스 시 아래 표시. onMouseDown preventDefault로 달력 클릭이 input blur를 못 일으키게 함(blur가 먼저 닫아버리는 사고 방지)
 function CalPop({value,onPick,sep}){
   const m=String(value||"").match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/);
@@ -1374,7 +1376,7 @@ function DateF({label,value,onChange,w,placeholder,auto,sep}){
       {calOpen?<CalPop value={value} sep={sp} onPick={v=>{onChange(v);setCalOpen(false);}}/>:null}
     </div>
   </div>);}
-function CommaF({label,value,onChange,w,placeholder,auto}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={fmtComma(value)} onChange={e=>onChange(stripComma(e.target.value))} placeholder={placeholder}/></div>);}
+function CommaF({label,value,onChange,w,placeholder,auto}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input data-comma="" style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={fmtComma(value)} onChange={e=>onChange(stripComma(e.target.value))} placeholder={placeholder}/></div>);}
 function RndSel({dU,setDU,mth,setMth,label}){return(<div style={S.rnd}><span style={{fontWeight:600}}>{label}:</span><select style={{...S.sel2,opacity:mth==="none"?0.4:1}} value={dU} onChange={e=>setDU(e.target.value)} disabled={mth==="none"}>{dUnits.map(o=><option key={o.k} value={o.k}>{o.k}</option>)}</select><span style={{opacity:mth==="none"?0.4:1}}>단위에서</span><select style={S.sel2} value={mth} onChange={e=>setMth(e.target.value)}>{mOpts.map(o=><option key={o.k} value={o.k}>{o.l}</option>)}</select></div>);}
 
 function FactorInput({value,onChange}){
@@ -1408,12 +1410,12 @@ function PrecNumberInput({label,value,onChange,scale=1,style,frac,onKeyDown,plac
   const [editing,setEditing]=useState(false);
   const numeric=value!==""&&value!=null&&Number.isFinite(Number(value))?Number(value)/scale:null;
   const display=numeric==null?"":numeric.toLocaleString("ko-KR",{minimumFractionDigits:frac||0,maximumFractionDigits:Math.max(10,frac||0)});   // frac: 표시 소수 자리 고정(전유면적 2·시점수정치 5)
-  return(<input aria-label={label} inputMode="decimal" placeholder={placeholder} onKeyDown={onKeyDown} style={{...S.inp,width:"100%",minWidth:80,textAlign:"right",...(style||{})}}
+  return(<input data-comma="" aria-label={label} inputMode="decimal" placeholder={placeholder} onKeyDown={onKeyDown} style={{...S.inp,width:"100%",minWidth:80,textAlign:"right",...(style||{})}}
     value={editing?draft:display}
     onFocus={()=>{setDraft(display);setEditing(true);}}
     onChange={e=>{const raw=e.target.value.replace(/,/g,"");if(!/^\d*(\.\d*)?$/.test(raw))return;
       const number=Number(raw)*scale;if(raw!==""&&raw!=="."&&!Number.isFinite(number))return;
-      setDraft(raw);onChange(raw===""||raw==="."?"":scale===1000?Math.round(number):number);}}
+      setDraft(cIn(raw));onChange(raw===""||raw==="."?"":scale===1000?Math.round(number):number);}}
     onBlur={()=>setEditing(false)}/>);
 }
 
@@ -2110,10 +2112,10 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
         <F label="동" value={ov.dong} onChange={v=>u("dong",v)} w="80px"/>
         <F label="층" value={ov.floor} onChange={v=>u("floor",v)} w="80px"/>
         <F label="호" value={ov.ho} onChange={v=>u("ho",v)} w="80px"/>
-        <F label="전유면적(㎡)" value={ov.area} onChange={v=>u("area",v)} w="120px"/>
-        <F label="공용면적(㎡)" value={ov.commonArea} onChange={v=>u("commonArea",v)} w="120px"/>
-        <F label="대지권비율 분자" value={ov.landArea} onChange={v=>u("landArea",v)} w="120px"/>
-        <F label="대지권비율 분모" value={ov.landRatioDenom} onChange={v=>u("landRatioDenom",v)} w="120px" placeholder="등기 4700분의 16.8 → 4700"/>
+        <F comma label="전유면적(㎡)" value={ov.area} onChange={v=>u("area",v)} w="120px"/>
+        <F comma label="공용면적(㎡)" value={ov.commonArea} onChange={v=>u("commonArea",v)} w="120px"/>
+        <F comma label="대지권비율 분자" value={ov.landArea} onChange={v=>u("landArea",v)} w="120px"/>
+        <F comma label="대지권비율 분모" value={ov.landRatioDenom} onChange={v=>u("landRatioDenom",v)} w="120px" placeholder="등기 4700분의 16.8 → 4700"/>
         <DateF label="사용승인일" value={ov.approvalDate} onChange={v=>u("approvalDate",v)} w="120px"/>
         <F label="용도지역" value={ov.zoning} onChange={v=>u("zoning",v)}/>
         <F label="주구조" value={ov.structure} onChange={v=>u("structure",v)}/>
@@ -2131,8 +2133,8 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
     <div style={S.card}><div style={S.h2}>건물 개요 (의견서용)</div>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
         <F label="단지규모(동/세대·호)" value={ov.complexScale} onChange={v=>u("complexScale",v)} placeholder="동수/세대수 또는 호수"/>
-        <F label="대지면적(㎡)" value={ov.landAreaTotal} onChange={v=>u("landAreaTotal",v)}/>
-        <F label="연면적(㎡)" value={ov.totalFloorArea} onChange={v=>u("totalFloorArea",v)}/>
+        <F comma label="대지면적(㎡)" value={ov.landAreaTotal} onChange={v=>u("landAreaTotal",v)}/>
+        <F comma label="연면적(㎡)" value={ov.totalFloorArea} onChange={v=>u("totalFloorArea",v)}/>
         <F label="층수(지상/지하)" value={ov.floors} onChange={v=>u("floors",v)} placeholder="21/ 0"/>
       </div>
       <div style={{...S.row,marginTop:8,alignItems:"flex-start"}}><span style={S.lbl}>층별면적(명세표용)</span>
@@ -2147,7 +2149,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
       {/* 부속면적: 등기 전유부분 건물내역이 '철근콘크리트조 150.65㎡ / 지하실 9.09㎡'처럼 두 줄이면 둘째 줄 — 명세표 전유 줄 아래 별도 줄로 표기(지분평가면 지분 곱한 사정면적). 단가·평가면적엔 미포함 */}
       <div style={{...S.row,marginTop:8}}><span style={S.lbl}>부속면적(명세표용)</span>
         <input style={{...S.inp,width:110}} value={ov.annexName||""} onChange={e=>u("annexName",e.target.value)} placeholder="명칭 (지하실)"/>
-        <input style={{...S.inp,width:100,textAlign:"right"}} value={ov.annexArea||""} onChange={e=>u("annexArea",e.target.value)} placeholder="면적 (9.09)"/>
+        <input style={{...S.inp,width:100,textAlign:"right"}} data-comma="" value={cIn(ov.annexArea)} onChange={e=>u("annexArea",cOut(e.target.value))} placeholder="면적 (9.09)"/>
         <span style={{fontSize:11,color:"#666"}}>㎡ · 등기 전유부분에 전유면적 외 줄이 더 있을 때(예: 지하실 9.09㎡). 명세표에만 별도 줄로 표기되고 단가·평가면적엔 들어가지 않음</span>
       </div>
     </div>
@@ -2213,7 +2215,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
       {ov.areaOption==="areaAdj"&&(<div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:6}}>
           <span style={{fontSize:12,fontWeight:600,color:"#555",minWidth:70}}>제외면적(㎡)</span>
-          <input style={{...S.inp,width:100,textAlign:"center"}} value={ov.excludeArea||""} onChange={e=>u("excludeArea",e.target.value)} placeholder="0"/>
+          <input style={{...S.inp,width:100,textAlign:"center"}} data-comma="" value={cIn(ov.excludeArea)} onChange={e=>u("excludeArea",cOut(e.target.value))} placeholder="0"/>
           <span style={{fontSize:12,fontWeight:600,color:"#555",marginLeft:8}}>소수점</span>
           <select style={{...S.sel2,width:70}} value={ov.areaDecimal||"2"} onChange={e=>u("areaDecimal",e.target.value)}>
             {[1,2,3,4].map(n=><option key={n} value={String(n)}>{n}자리</option>)}
@@ -4669,7 +4671,7 @@ function Step4({cases,setCases,propType,setPropType,pushUndo,ov,setOv,precs,uD,s
         <div><div style={S.h3}>결정단가</div>
           {comp.length>1&&<div style={{fontSize:12,marginBottom:6}}>{comp.map(c=><span key={c.id} style={{marginRight:10}}>#{c.symbol}: {fmt(c.rndU)}</span>)}<br/>평균: {fmt(Math.round(avg))}</div>}
           <div style={{...S.row,marginBottom:6}}><span style={{fontSize:12,fontWeight:600}}>결정단가:</span>
-            <input style={{...S.inp,width:120,textAlign:"right"}} placeholder={fmt(applyR(avg,uv,uM))} value={manU} onChange={e=>setManU(e.target.value)}/><span style={{fontSize:12}}>원/㎡</span></div>
+            <input style={{...S.inp,width:120,textAlign:"right"}} placeholder={fmt(applyR(avg,uv,uM))} data-comma="" value={cIn(manU)} onChange={e=>setManU(cOut(e.target.value))}/><span style={{fontSize:12}}>원/㎡</span></div>
         </div>
         <div><div style={S.h3}>시산가액</div>
           {isAdj&&<div style={{fontSize:11,color:"#854d0e",marginBottom:4,fontWeight:600}}>※ 평가면적: 사정면적 {area}㎡ 적용 ({ov.areaOption==="share"?`지분 ${ov.shareNumer}/${ov.shareDenom}`:`면적사정 ${rawArea}-${ov.excludeArea}`})</div>}
@@ -5472,6 +5474,7 @@ const parseTimeAdjDetail=(text,tradeDate,baseDate,applied)=>{   // applied: 사�
 // 숫자 콤마 포맷 (소수점 유지)
 const fmtNumComma=v=>{if(v==null||v==="")return"";const s=String(v);const parts=s.split(".");const intPart=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,",");return parts.length>1?intPart+"."+parts[1]:intPart;};
 const pNum=v=>{if(v==null)return null;const s=String(v).replace(/,/g,"").trim();const n=parseFloat(s);return isNaN(n)?null:n;};
+const cIn=v=>fmtNumComma(String(v??"").replace(/,/g,""));const cOut=v=>String(v??"").replace(/,/g,"");   // 천 단위 콤마 칸(arap_comma.js, 2026-12-02): 보이는 값 / 저장값(콤마 없음)
 const pStr=v=>(v==null?"":String(v).trim());
 const fmtDate=v=>{const s=pStr(v);if(!s)return"";return s.replace(/-/g,".");};
 const autoDateFmt=v=>{const s=String(v).replace(/[^0-9.]/g,"");if(/^\d{8}$/.test(s))return s.slice(0,4)+"."+s.slice(4,6)+"."+s.slice(6,8);return s;};
@@ -5729,7 +5732,7 @@ const S={
 
 const AUTO_HL={background:"#fff7ed",border:"1.5px solid #fb923c"}; // 자동인식 칸 강조 — 사용자가 수정하거나 [검토 완료] 누를 때까지 유지
 function AutoTag(){return(<span style={{marginLeft:4,padding:"1px 5px",borderRadius:8,background:"#ffedd5",color:"#c2410c",fontSize:9,fontWeight:700,whiteSpace:"nowrap",verticalAlign:"middle"}}>자동인식</span>);}
-function F({label,value,onChange,w,placeholder,auto}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={value||""} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/></div>);}
+function F({label,value,onChange,w,placeholder,auto,comma}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input data-comma={comma?"":undefined} style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={comma?cIn(value):(value||"")} onChange={e=>onChange(comma?cOut(e.target.value):e.target.value)} placeholder={placeholder}/></div>);}
 // 달력 팝업 — 날짜칸 포커스 시 아래 표시. onMouseDown preventDefault로 달력 클릭이 input blur를 못 일으키게 함(blur가 먼저 닫아버리는 사고 방지)
 function CalPop({value,onPick,sep}){
   const m=String(value||"").match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/);
@@ -5763,7 +5766,7 @@ function DateF({label,value,onChange,w,placeholder,auto,sep}){
       {calOpen?<CalPop value={value} sep={sp} onPick={v=>{onChange(v);setCalOpen(false);}}/>:null}
     </div>
   </div>);}
-function CommaF({label,value,onChange,w,placeholder,auto}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={fmtComma(value)} onChange={e=>onChange(stripComma(e.target.value))} placeholder={placeholder}/></div>);}
+function CommaF({label,value,onChange,w,placeholder,auto}){return(<div style={S.row}><span style={S.lbl}>{label}{auto?<AutoTag/>:null}</span><input data-comma="" style={{...S.inp,width:w||"100%",...(auto?AUTO_HL:{})}} value={fmtComma(value)} onChange={e=>onChange(stripComma(e.target.value))} placeholder={placeholder}/></div>);}
 function RndSel({dU,setDU,mth,setMth,label}){return(<div style={S.rnd}><span style={{fontWeight:600}}>{label}:</span><select style={{...S.sel2,opacity:mth==="none"?0.4:1}} value={dU} onChange={e=>setDU(e.target.value)} disabled={mth==="none"}>{dUnits.map(o=><option key={o.k} value={o.k}>{o.k}</option>)}</select><span style={{opacity:mth==="none"?0.4:1}}>단위에서</span><select style={S.sel2} value={mth} onChange={e=>setMth(e.target.value)}>{mOpts.map(o=><option key={o.k} value={o.k}>{o.l}</option>)}</select></div>);}
 
 function FactorInput({value,onChange}){
@@ -5798,12 +5801,12 @@ function PrecNumberInput({label,value,onChange,scale=1,style,frac,onKeyDown,plac
   const [editing,setEditing]=useState(false);
   const numeric=value!==""&&value!=null&&Number.isFinite(Number(value))?Number(value)/scale:null;
   const display=numeric==null?"":numeric.toLocaleString("ko-KR",{minimumFractionDigits:frac||0,maximumFractionDigits:Math.max(10,frac||0)});   // frac: 표시 소수 자리 고정(전유면적 2·시점수정치 5)
-  return(<input aria-label={label} inputMode="decimal" placeholder={placeholder} onKeyDown={onKeyDown} style={{...S.inp,width:"100%",minWidth:80,textAlign:"right",...(style||{})}}
+  return(<input data-comma="" aria-label={label} inputMode="decimal" placeholder={placeholder} onKeyDown={onKeyDown} style={{...S.inp,width:"100%",minWidth:80,textAlign:"right",...(style||{})}}
     value={editing?draft:display}
     onFocus={()=>{setDraft(display);setEditing(true);}}
     onChange={e=>{const raw=e.target.value.replace(/,/g,"");if(!/^\d*(\.\d*)?$/.test(raw))return;
       const number=Number(raw)*scale;if(raw!==""&&raw!=="."&&!Number.isFinite(number))return;
-      setDraft(raw);onChange(raw===""||raw==="."?"":scale===1000?Math.round(number):number);}}
+      setDraft(cIn(raw));onChange(raw===""||raw==="."?"":scale===1000?Math.round(number):number);}}
     onBlur={()=>setEditing(false)}/>);
 }
 
@@ -6611,9 +6614,9 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
         <F label="종류" value={ov.kind} onChange={v=>u("kind",v)}/>
         <F label="단지규모(동/세대·호)" value={ov.complexScale} onChange={v=>u("complexScale",v)} placeholder="동수/세대수 또는 호수"/>
         <DateF label="사용승인일" value={ov.approvalDate} onChange={v=>u("approvalDate",v)} w="100%"/>
-        <F label="대지면적(㎡)" value={ov.landAreaTotal} onChange={v=>u("landAreaTotal",v)}/>
+        <F comma label="대지면적(㎡)" value={ov.landAreaTotal} onChange={v=>u("landAreaTotal",v)}/>
         <F label="층수(지상/지하)" value={ov.floors} onChange={v=>u("floors",v)} placeholder="21/ 0"/>
-        <F label="연면적(㎡)" value={ov.totalFloorArea} onChange={v=>u("totalFloorArea",v)}/>
+        <F comma label="연면적(㎡)" value={ov.totalFloorArea} onChange={v=>u("totalFloorArea",v)}/>
       </div>
     </div>
 
@@ -6626,8 +6629,8 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
       <F label="창호" value={ov.windowType||""} onChange={v=>u("windowType",v)}/>
       <F label="등기 표제부 건물내역" value={ov.regStructure||""} onChange={v=>u("regStructure",v)}/>
       <label>층별면적(명세표용)<textarea aria-label="층별면적(명세표용)" style={{...S.inp,width:"100%",minHeight:70}} value={ov.floorDetail||""} onChange={e=>u("floorDetail",e.target.value)} placeholder={"1층 100.00\n2층 100.00"}/></label>
-      {(ov.landParcels||[]).map((p,i)=><F key={i} label={"필지 "+p.jibun+" 면적(㎡)"} value={p.area??""} onChange={v=>u("landParcels",ov.landParcels.map((x,j)=>j===i?{...x,area:v}:x))}/>)}
-      <F label="대지권비율 분모(등기)" value={ov.landRatioDenom||""} onChange={v=>u("landRatioDenom",v)} placeholder="예: 1064.5 — 비우면 대지권 토지 면적 합"/>
+      {(ov.landParcels||[]).map((p,i)=><F comma key={i} label={"필지 "+p.jibun+" 면적(㎡)"} value={p.area??""} onChange={v=>u("landParcels",ov.landParcels.map((x,j)=>j===i?{...x,area:v}:x))}/>)}
+      <F comma label="대지권비율 분모(등기)" value={ov.landRatioDenom||""} onChange={v=>u("landRatioDenom",v)} placeholder="예: 1064.5 — 비우면 대지권 토지 면적 합"/>
       <div style={{fontSize:11,color:"#666",marginTop:6}}>※ 명세표는 시트 1개 한 장으로 나옵니다. 위 건물내역·층별면적·분모는 모든 호수에 공통. <b>동이 다른 호수</b>가 섞여 있을 때만 아래에서 그 호수의 동 값을 따로 적으세요(동마다 「1동의 건물 표시」를 다시 씁니다).</div>
       {(ov.units||[]).map((unit,i)=><details key={unit.id||i} style={{marginTop:6}}><summary style={{fontSize:12,cursor:"pointer"}}>기호 {symbolFor(i)} {[unit.dong?`제${String(unit.dong).replace(/^제|동$/g,"")}동`:"",unit.ho?`${String(unit.ho).replace(/^제|호$/g,"")}호`:""].filter(Boolean).join(" ")} · 동이 다를 때 따로 입력</summary>
         {[['regStructure','등기 표제부 건물내역'],['floorDetail','층별면적'],['landRatioDenom','대지권비율 분모']].map(([key,label])=><label key={key} style={{display:"block",marginTop:6,fontSize:12}}>{label}<textarea aria-label={label+" "+(i+1)} style={{...S.inp,width:"100%",minHeight:key==="floorDetail"?60:28}} value={unit[key]||""} placeholder="비우면 공통값" onChange={e=>u("units",ov.units.map((x,j)=>j===i?{...x,[key]:e.target.value}:x))}/></label>)}
@@ -6691,12 +6694,12 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
                 <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"center",background:"transparent",...inpStyle}} value={unit.dong||""} onChange={e=>updUnit(i,"dong",e.target.value)}/></td>
                 <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"center",background:"transparent",...inpStyle}} value={unit.floor||""} onChange={e=>updUnit(i,"floor",e.target.value)}/></td>
                 <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"center",background:"transparent",...inpStyle}} value={unit.ho||""} onChange={e=>updUnit(i,"ho",e.target.value)}/></td>
-                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} value={unit.area||""} onChange={e=>updUnit(i,"area",e.target.value)}/></td>
-                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} value={unit.commonArea||""} onChange={e=>updUnit(i,"commonArea",e.target.value)}/></td>
-                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} value={unit.landArea||""} onChange={e=>updUnit(i,"landArea",e.target.value)}/></td>
+                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} data-comma="" value={cIn(unit.area)} onChange={e=>updUnit(i,"area",cOut(e.target.value))}/></td>
+                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} data-comma="" value={cIn(unit.commonArea)} onChange={e=>updUnit(i,"commonArea",cOut(e.target.value))}/></td>
+                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} data-comma="" value={cIn(unit.landArea)} onChange={e=>updUnit(i,"landArea",cOut(e.target.value))}/></td>
                 <td style={S.tdL}><input style={{...S.inp,width:"100%",border:"none",background:"transparent",...inpStyle,fontWeight:400}} value={unit.mainUseJeonyu||""} onChange={e=>updUnit(i,"mainUseJeonyu",e.target.value)} placeholder="아파트"/></td>
                 <td style={{...S.td,textAlign:"right",...inpStyle,color:"#333"}}>{unit.area||"-"}</td>
-                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} value={unit.assessedArea??""} onChange={e=>updUnit(i,"assessedArea",e.target.value)} placeholder={unit.area||""}/></td>
+                <td style={S.td}><input style={{...S.inp,width:"100%",border:"none",textAlign:"right",background:"transparent",...inpStyle}} data-comma="" value={cIn(unit.assessedArea)} onChange={e=>updUnit(i,"assessedArea",cOut(e.target.value))} placeholder={unit.area||""}/></td>
                 <td style={S.td}>
                   <div style={{display:"flex",alignItems:"center",gap:3}}>
                     <input aria-label={`탁상가격 ${symbolFor(i)}`} style={{...S.inp,flex:1,minWidth:0,border:"none",textAlign:"left",background:"transparent",...inpStyle}} inputMode="decimal" value={deskShown} onChange={e=>{let raw=String(e.target.value).replace(/[^0-9.]/g,"");const d=raw.indexOf(".");if(d>=0)raw=raw.slice(0,d+1)+raw.slice(d+1).replace(/\./g,"");if(stepV===1&&d>=0)raw=raw.slice(0,d);const n=parseFloat(raw);const amount=isNaN(n)?null:Math.round(n*stepV);const nextUnit=amount!=null&&evalAreaUsed>0?String(Math.round(amount/evalAreaUsed)):"";updUnitValues(i,{deskPrice:amount==null?"":String(amount),deskPriceIn:raw,deskPriceInU:stepU,deskUnitPrice:nextUnit,deskPriceBasis:"amount"});}} placeholder="0"/>

@@ -6,6 +6,8 @@
  *  - 콤마 바로 뒤에서 Backspace(앞에서 Delete)를 누르면 콤마 대신 그 앞(뒤) 숫자를 지운다
  *  - 표를 새로 그리거나 저장건을 불러와 콤마 없는 값이 보이면 화면에만 콤마를 넣는다(입력 중인 칸은 그대로)
  * 숫자가 아닌 글자(「-」「자동」「1,234 외」)가 섞인 값은 손대지 않는다.
+ * React 화면(집건·입주권): 칸에 data-comma, 보이는 값 = 콤마 붙인 값, onChange에서 콤마를 빼고 저장(저장값은 종전처럼 숫자만).
+ *   여기서 먼저 콤마를 넣어 두면 React가 그리는 값과 같아 커서가 끝으로 튀지 않는다. 값은 원래 setter로 바꿔야 React가 변화를 알아챈다.
  */
 (function(){
   'use strict';
@@ -16,6 +18,8 @@
     d=d.replace(/^0+(?=\d)/,'');
     return m[2]+d.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(m[4]||'');
   }
+  var NATIVE=(function(){try{return Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;}catch(e){return null;}})();
+  function setVal(el,v){if(NATIVE)NATIVE.call(el,v);else el.value=v;}   // React가 붙인 값 추적을 건너뛰어 onChange가 그대로 불리게
   function strip(v){return String(v==null?'':v).replace(/,/g,'');}
   function match(el){
     if(!el||el.tagName!=='INPUT')return false;
@@ -29,7 +33,7 @@
     var act=document.activeElement===el,pos=null,n=0;
     try{pos=act?el.selectionStart:null;}catch(e){}
     if(pos!=null)for(var i=0;i<pos;i++)if(v.charAt(i)!==',')n++;
-    el.value=f;
+    setVal(el,f);
     if(pos!=null){var p=0,c=0;while(p<f.length&&c<n){if(f.charAt(p)!==',')c++;p++;}try{el.setSelectionRange(p,p);}catch(e){}}
   }
   function onInput(e){
@@ -38,8 +42,8 @@
     // 콤마만 지워졌으면(숫자는 그대로) 그 옆 숫자를 지운다 — 안 그러면 다시 콤마가 생겨 지워지지 않는 것처럼 보임
     if(prev!=null&&prev!==v&&strip(prev)===strip(v)&&/^delete/.test(e.inputType||'')){
       var pos=el.selectionStart;
-      if(e.inputType==='deleteContentBackward'){var i=pos-1;while(i>=0&&v.charAt(i)===',')i--;if(i>=0){v=v.slice(0,i)+v.slice(i+1);el.value=v;try{el.setSelectionRange(i,i);}catch(x){}}}
-      else{var j=pos;while(j<v.length&&v.charAt(j)===',')j++;if(j<v.length){v=v.slice(0,j)+v.slice(j+1);el.value=v;try{el.setSelectionRange(pos,pos);}catch(x){}}}
+      if(e.inputType==='deleteContentBackward'){var i=pos-1;while(i>=0&&v.charAt(i)===',')i--;if(i>=0){v=v.slice(0,i)+v.slice(i+1);setVal(el,v);try{el.setSelectionRange(i,i);}catch(x){}}}
+      else{var j=pos;while(j<v.length&&v.charAt(j)===',')j++;if(j<v.length){v=v.slice(0,j)+v.slice(j+1);setVal(el,v);try{el.setSelectionRange(pos,pos);}catch(x){}}}
     }
     setKeep(el,fmt(el.value));
     el._arapCv=el.value;
