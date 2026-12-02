@@ -60,14 +60,15 @@ async function check(page,bytesArr){return page.evaluate(async bytes=>{
     await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.ArapTojiOpinion&&document.querySelectorAll('#bldBody select.bld-ev').length);
     const re=await page.evaluate(()=>({sel:[...document.querySelectorAll('#bldBody select.bld-ev')].map(e=>e.value),size:(renderBldCalc(),BLD_RESULT.size)}));
     assert.deepEqual(re.sel,['평가외','평가외','평가외','평가외','','평가외'],'저장 복원');assert.equal(re.size,216.04);
-    // ③ 의견서 — 개요 비고 「일부 감정평가 외」, 산출 표는 평가하는 층만
+    // ③ 의견서 — 개요 표는 층마다 한 줄(평가 층 비고 「평가대상」, 나머지 「감정평가 외」 + 합계 줄, 2026-12-02), 산출 표는 평가하는 층만
     const bytes=await page.evaluate(async()=>Array.from(await ArapTojiOpinion.build(await fetchTplB64(opinionTplPath()),ArapTojiOpinion.data())));
     fs.writeFileSync(path.join(out,'건물만_의견서_평가외층.hwpx'),Buffer.from(bytes));
     const r=await check(page,bytes);
     assert.deepEqual(r.left,[],'남은 토큰');assert.deepEqual(r.bad,[],'표 구조');
-    assert.ok(r.text.includes('일부 감정평가 외(1,483.81㎡)'),'개요 비고');
+    assert.ok(r.text.includes('평가대상')&&!r.text.includes('일부 감정평가 외(1,483.81㎡)'),'개요 비고 — 층별');
+    assert.equal(r.text.split('감정평가 외').length-1>=5,true,'개요 평가외 층 5줄');
     assert.ok(r.text.includes('1,699.85')&&r.text.includes('216.04'),'개요 공부·사정면적');
-    assert.ok(!r.text.includes('1,034.40')&&!r.text.includes('1,034.4㎡'),'산출 표에 평가외 층 없음');
+    assert.equal(r.text.split('1,034.4').length-1,1,'평가외 층 면적은 개요 표 한 번만(산출 표엔 없음)');
     assert.ok(r.text.includes(etcT),'의견서 그 밖의 사항');
     // ④ 명세표 — 평가외 층은 단가 '-'·금액 「감정평가 외」
     const rows=await page.evaluate(()=>ArapTojiDocuments.statementRows().filter(x=>!x.header).map(x=>({f:x['명세_지역구조'],a:x['명세_사정면적'],u:x['명세_단가'],out:!!x.out})));
