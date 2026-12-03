@@ -41,6 +41,18 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   // 저장된 건에도 합친 내용
   const st=await A.evaluate(()=>{const o=JSON.parse(localStorage.getItem(landCaseKey('SYNC-1')));return {c:o.ov.ov_client,t:o.TRADES.map(c=>c.loc||'')};});
   assert.equal(st.c,'홍길동');assert.equal(st.t[1],'상매동 515-4');
+  // ④ 위치도 🔄 새로고침(2026-12-03): 자동 반영 표시 + B가 손대는 중(자동저장 대기)에 A가 저장해도 버튼 한 번에 합쳐 받음
+  assert.match(await B.evaluate(()=>document.getElementById('mapSyncMsg').textContent),/다른 창 반영/);
+  assert.ok(await B.evaluate(()=>!!document.getElementById('btnMapReload')));
+  await B.evaluate(()=>{document.getElementById('ov_client').value='김평가';saveForm();});
+  await A.evaluate(()=>{TRADES[2]={loc:'신갈동 66-1',total:'300'};renderTrade();doSave();});
+  await B.evaluate(()=>mapReload());
+  const s4=await B.evaluate(()=>({t:TRADES.map(c=>c.loc||''),client:document.getElementById('ov_client').value,msg:document.getElementById('mapSyncMsg').textContent,timer:!!saveTimer}));
+  console.log('④',s4);
+  assert.equal(s4.t[2],'신갈동 66-1');assert.equal(s4.client,'김평가');assert.match(s4.msg,/새로고침/);assert.equal(s4.timer,false);
+  await sleep(900);
+  const s4a=await A.evaluate(()=>({t:TRADES.map(c=>c.loc||''),client:document.getElementById('ov_client').value}));
+  assert.equal(s4a.t[2],'신갈동 66-1');assert.equal(s4a.client,'김평가');
   assert.deepEqual(errs,[]);console.log('✅ toji_tab_sync 통과');
   await browser.close();server.close();
 })().catch(e=>{console.error(e);process.exit(1);});

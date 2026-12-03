@@ -932,6 +932,8 @@
             <option value="osm">OSM(대체)</option>
           </select>
           <button class="btn gh sm" onclick="mapRefresh(true)" title="소재지 칸의 주소를 다시 조회해 핀을 새로 찍습니다(직접 옮긴 핀도 초기화)">↻ 주소 다시 찾기</button>
+          <button class="btn gh sm" id="btnMapReload" onclick="mapReload()" title="표준지·사례를 다시 읽어 위치도를 새로 그립니다(옮긴 핀·말풍선 자리는 그대로). 같은 건을 연 다른 크롬 창에서 저장한 내용도 가져옵니다(평소엔 저절로 따라옵니다)">🔄 새로고침</button>
+          <span id="mapSyncMsg" style="font-size:11px;color:#15803d"></span>
         </div>
         <div id="mapLegend" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:8px 0 6px;font-size:12px;font-weight:600">
           <label class="mapchk kindchk" title="체크를 끄면 지도에서 감춥니다(값은 그대로)"><i class="lgd" style="background:#dc2626"></i>본건<input type="checkbox" class="kindbox" data-kind="본건" checked onchange="mapToggleKind()"></label>
@@ -5749,7 +5751,7 @@ function syncApply(o){
   SYNC.applying=true;
   try{clearForm();applyForm(o);applyOvDefaults();
     fillEtcArea();updatePeriod();sumBld();renderTrade();renderAppr();syncPick();renderBldCalc();calcGongsi();sd();renderCaseBar();renderToice();renderYohangLands();
-    if(typeof MAPV!=='undefined'&&MAPV){mapRestyle();renderMapShotState();}}
+    if(typeof MAPV!=='undefined'&&MAPV){mapRestyle();renderMapShotState();mapSyncMsg('🔄 다른 창 반영 '+mapNow());}}
   catch(e){console.error('동기화 적용',e);}
   finally{SYNC.applying=false;}
   clearTimeout(saveTimer);saveTimer=null;   // 다시 그리며 걸린 자동저장은 버린다(받은 내용 그대로)
@@ -6707,6 +6709,15 @@ async function mapShotDownload(){
   catch(e){console.error('위치도 한글',e);mapShotMsg('⚠ 위치도 한글 만들기 실패: '+e.message,'err');throw e;}
 }
 function mapRefresh(force){return mapView().open(mapItems(),force);}   // force=true면 저장된 좌표를 버리고 주소로 다시 찾는다
+// 🔄 새로고침(2026-12-03, 집건과 같은 버튼) — 이 창의 대기 중 저장을 먼저 끝내고(다른 창 저장분과 합침) 저장소의 최신 내용을 받아 위치도를 다시 그린다.
+// 좌표를 버리지 않으므로 옮긴 핀·말풍선 자리는 그대로, 새로 생긴·주소가 바뀐 항목만 찾는다.
+function mapSyncMsg(t){var el=document.getElementById('mapSyncMsg');if(el)el.textContent=t||'';}
+function mapNow(){var d=new Date(),z=function(n){return (n<10?'0':'')+n;};return z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds());}
+function mapReload(){
+  try{if(saveTimer)doSave();SYNC.pending=false;syncRemote();}catch(e){console.error('위치도 새로고침',e);}
+  renderMapLab();renderMapShotState();mapSyncMsg('🔄 새로고침 '+mapNow());
+  return mapView().open(mapItems());
+}
 function mapSetBase(){mapView().setBase();}
 function mapToggleOverlay(){mapView().toggleOverlay();}
 // ── 범례 토글(본건·비교표준지·거래사례·평가사례를 지도에서 켜고 끈다) ──
