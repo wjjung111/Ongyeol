@@ -6,17 +6,22 @@
     var address=String(ov.jibun||'').replace(/외\s*\d+\s*필지.*$/,'').trim();
     var prefix=(address.match(/^(.*[동읍면리가])\s+(?:산\s*)?\d/)||[])[1]||'';
     var out=[],seen={};
-    function add(value,area){
+    // 필지마다 동이 다를 수 있다(개봉동 457-15 외 고척동 311-3, 2026-12-03) — 필지 dong이나 「고척동 311-3」처럼 동이 붙은 지번이면
+    // 본건 주소의 마지막 동만 바꿔 시·구는 살린다
+    function withDong(d){d=String(d||'').trim();if(!d)return prefix;if(/\s/.test(d)||!prefix)return d;
+      return /[가-힣0-9]+[동읍면리가]$/.test(prefix)?prefix.replace(/[가-힣0-9]+[동읍면리가]$/,d):d;}
+    function add(value,area,dong){
       var text=String(value||'').trim(),full=text.match(/^(.*[동읍면리가])\s+((?:산\s*)?\d+(?:-\d+)?)\s*(?:번지)?$/);
-      var pre=full?full[1]:prefix,tail=full?full[2]:text;
+      var pre=withDong(full?full[1]:dong),tail=full?full[2]:text;
       if(!/^(?:산\s*)?\d+(?:-\d+)?\s*(?:번지)?$/.test(tail))return;
       var jibun=tail.replace(/번지$/,'').replace(/산\s+/,'산').trim(),loc=[pre,jibun].filter(Boolean).join(' ');
       if(seen[loc]){if(area)seen[loc].area=area;return;}
-      var p={jibun:jibun,address:loc,area:area||''};seen[loc]=p;out.push(p);
+      var p={jibun:jibun,address:loc,area:area||'',dong:(pre.match(/([가-힣0-9]+[동읍면리가])$/)||[])[1]||''};seen[loc]=p;out.push(p);
     }
     // 공부에서 인식한 순서를 유지하여 기존 필지별 입력과 맞춘다.
-    (Array.isArray(ov.landParcels)?ov.landParcels:[]).forEach(function(p){if(p)add(p.jibun,p.area);});
-    address.replace(prefix,'').split(/[,，、;\n]+/).forEach(function(p){add(p);});
+    (Array.isArray(ov.landParcels)?ov.landParcels:[]).forEach(function(p){if(p)add(p.jibun,p.area,p.dong);});
+    // 주소 칸 지번이 이미 다른 동 필지로 들어와 있으면 건너뛴다(본건 동으로 한 번 더 붙지 않게)
+    address.replace(prefix,'').split(/[,，、;\n]+/).forEach(function(p){var t=String(p||'').trim().replace(/번지$/,'');if(t&&out.some(function(x){return x.jibun===t;}))return;add(p);});
     return out;
   }
   // 대지권 면적(㎡) — 등기 대지권비율 「분모분의 분자」에서 분모가 대지면적과 다르면 분자는 면적이 아님
