@@ -21,7 +21,7 @@ const bldName=s=>g.ArapBldrgst?g.ArapBldrgst.buildingNameOnly(s):txt(s).replace(
 
 /* ── 입력 정리 ── */
 function parcelsOf(ov){
- let ps=(Array.isArray(ov.landParcels)?ov.landParcels:[]).filter(p=>p&&txt(p.jibun)).map(p=>({jibun:txt(p.jibun),area:num(p.area)}));
+ let ps=(Array.isArray(ov.landParcels)?ov.landParcels:[]).filter(p=>p&&txt(p.jibun)).map(p=>({jibun:txt(p.jibun),dong:txt(p.dong),area:num(p.area)}));
  if(!ps.length){const jn=txt(ov.jibun).split(/\s+/).find(t=>/^\d+(-\d+)?$/.test(t));if(jn)ps=[{jibun:jn,area:num(ov.landAreaTotal)}];}
  return ps;
 }
@@ -90,7 +90,8 @@ function render(entries,m,h){
   for(let k=0;k<n;k++)push(k<6?17+k:19,{C:roadL[k]||'',F:floors[k]?floors[k].name:'',G:floors[k]?floors[k].area:''});
   push(23);push(24);
   /* [대지권의 목적인 토지] — 필지마다 한 줄, 사이 한 줄 띄움 */
-  m.parcels.forEach((p,k)=>{if(k)push(26);push(25,{B:k+1,C:'동소',D:p.jibun,E:'대',F:txt(m.ov.zoning),G:p.area==null?'':p.area});});
+  const mainDong=(txt(m.ov.jibun).match(/([가-힣0-9]+[동읍면리가])\s*(?:산\s*)?\d/)||[])[1]||'';   // 다른 동 필지는 「동소」 대신 동 이름(2026-12-03 개봉동 외 고척동)
+  m.parcels.forEach((p,k)=>{if(k)push(26);push(25,{B:k+1,C:p.dong&&p.dong!==mainDong?p.dong:'동소',D:p.jibun,E:'대',F:txt(m.ov.zoning),G:p.area==null?'':p.area});});
   push(30);
   /* [호수 블록] */
   const denom=gr.landRatioDenom,np=m.parcels.length,label=np?(np>=3?'1~'+np:Array.from({length:np},(_,k)=>k+1).join(', '))+' 소유권 대지권':'소유권 대지권';   // 단일호수와 같은 표기(1 / 1, 2 / 1~N)

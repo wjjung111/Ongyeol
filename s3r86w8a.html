@@ -1844,7 +1844,7 @@ async function recognizePDFs(files){
   "complexScale": "단지규모 동수/세대수. 오피스텔 등 세대수가 없으면 대장 호수 사용. 총괄표제부 우선, 없으면 주건축물 표제부 합계. 수치를 추측하지 말 것",
   "totalFloorArea": "142동 연면적 (㎡)",
   "landAreaTotal": "대지면적 (㎡). 총괄표제부/표제부 기준. 단 그 값이 0이거나 없으면, 등기사항전부증명서(등기)의 '토지의 표시'에 기재된 각 필지 면적을 전부 합산한 값 (지번이 2필지면 면적 2개를 더함)",
-  "landParcels": [{"jibun":"필지 지번 (예: 103-4)","area":"해당 필지의 공부 면적(㎡, 숫자만)"}],
+  "landParcels": [{"jibun":"필지 지번 (예: 103-4)","area":"해당 필지의 공부 면적(㎡, 숫자만)","dong":"그 필지의 동·리 이름 (예: 고척동). 등기 토지의 표시 소재지번에 적힌 대로 — 필지마다 동이 다를 수 있으니(개봉동 457-15, 고척동 311-3) 첫 필지 동을 따라 쓰지 말 것"}],
   "siteJibunAll": ["등기 표제부(1동의 건물의 표시) '소재지번' 칸에 콤마로 나열된 지번 전부를 배열로 (예: [\"456\",\"458\",\"469\",\"456-1\",...]). 동 이름·도로명주소 제외, 숫자 지번만. 여러 줄에 걸쳐 이어져도 전부"],
   "floors": "142동 층수 (예: 21/ 0 = 지상/지하)",
   "owner": "소유자 성명 (공유시 콤마 구분)",
@@ -2028,7 +2028,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
          else if(result.feeSpecial!=null&&!sp)next.feeSpecial=prev.feeSpecial??"";}
         // landParcels는 배열이라 위 문자열 루프에서 제외 — 별도 처리 (명세표 다중 필지용)
         if(Array.isArray(result.landParcels)&&result.landParcels.length){
-          next.landParcels=result.landParcels.map(p=>({jibun:String((p&&p.jibun)||"").trim(),area:(()=>{const n=parseFloat(String((p&&p.area)||"").replace(/,/g,""));return isNaN(n)?"":n;})()})).filter(p=>p.jibun);
+          next.landParcels=result.landParcels.map(p=>({jibun:String((p&&p.jibun)||"").trim(),dong:String((p&&p.dong)||"").trim(),area:(()=>{const n=parseFloat(String((p&&p.area)||"").replace(/,/g,""));return isNaN(n)?"":n;})()})).filter(p=>p.jibun);
         }
         // 이중 안전장치: 표제부 '소재지번' 나열(siteJibunAll)에 있는데 '토지의 표시'(landParcels)에서 빠진 필지를 보충
         // (등기 토지의 표시가 표시번호 여러 블록·페이지 분할로 나뉘면 AI가 일부만 읽는 사고가 있었음 — 면적은 빈칸으로 두고 지번만 확보)
@@ -2159,7 +2159,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
       <div style={{fontSize:11,color:"#666",marginBottom:8}}><a href="https://www.eum.go.kr/" target="_blank" rel="noopener noreferrer" style={{color:C.acc,textDecoration:"underline"}}>토지이음(eum.go.kr)</a> 「지역·지구등 지정여부」를 필지별로 붙여넣으세요.</div>
       {_toiceParcels(ov).map((p,i,arr)=>(
         <div key={(p.jibun||"")+i} style={{marginBottom:8}}>
-          <div style={{fontSize:12,fontWeight:600,color:C.pri,marginBottom:2}}>{arr.length>1?`${i+1}) `:""}{_toiceDong(ov)} {p.jibun||"(지번)"}</div>
+          <div style={{fontSize:12,fontWeight:600,color:C.pri,marginBottom:2}}>{arr.length>1?`${i+1}) `:""}{p.dong||_toiceDong(ov)} {p.jibun||"(지번)"}</div>
           <textarea style={{...S.inp,width:"100%",minHeight:70,resize:"vertical",fontFamily:"inherit",fontSize:12,lineHeight:1.5}}
             value={(ov.toiceRaw||{})[p.jibun]||""}
             onChange={e=>u("toiceRaw",{...(ov.toiceRaw||{}),[p.jibun]:e.target.value})}
@@ -2813,7 +2813,9 @@ function buildMyeongseCellMap(ov,totalAmount){
   const dongRaw=String(ov.dong||"").trim().replace(/^제/,"").replace(/동$/,"");
   const dongLine=!dongRaw?"":(/\d/.test(dongRaw)||dongRaw.length<=2)?`제${dongRaw}동`:(String(ov.buildingName||"").trim()||dongRaw);
   // 한 줄에 지번 하나면 콤마 없이(발송 양식), 필지가 많아 한 줄에 여러 개 묶을 때만 「, 」로 잇는다
-  {const jibuns=parcels.map(p=>p.jibun||"");
+  // 다른 동 필지는 동 이름을 붙인다(개봉동 457-15 외 고척동 311-3, 2026-12-03)
+  {const _mainDong=((ov.jibun||"").match(/([가-힣0-9]+[동읍면리가])\s*(?:산\s*)?\d/)||[])[1]||"";
+   const jibuns=parcels.map(p=>{const pd=String(p.dong||"").trim();return (pd&&pd!==_mainDong?pd+" ":"")+(p.jibun||"");});
    const availRows=dongLine?3:4;
    const perRow=Math.max(1,Math.ceil(jibuns.length/availRows));
    let dRow=11;
@@ -4094,7 +4096,8 @@ const assembleToice=(ov)=>{
   const blocks=list.map((p,i)=>{
     const body=cleanToice(raws[p.jibun]||"");
     if(!body)return"";
-    return multi?`${i+1}) ${dong?dong+" ":""}${p.jibun}\n${body}`:body;
+    const d=p.dong||dong;   // 필지마다 동이 다를 수 있음(개봉동 457-15 외 고척동 311-3, 2026-12-03)
+    return multi?`${i+1}) ${d?d+" ":""}${p.jibun}\n${body}`:body;
   }).filter(Boolean);
   return blocks.join("\n\n");
 };
@@ -6256,7 +6259,7 @@ JSON으로만 응답하세요. 마크다운 백틱 없이 순수 JSON만 출력.
   "complexScale": "단지규모 동수/세대수. 오피스텔 등 세대수가 없으면 대장 호수 사용. 총괄표제부 우선, 없으면 주건축물 표제부 합계. 수치를 추측하지 말 것",
   "totalFloorArea": "연면적 (㎡, 표제부)",
   "landAreaTotal": "대지면적 (㎡, 표제부 또는 총괄표제부)",
-  "landParcels": [{"jibun":"필지 지번 (예: 103-4)","area":"해당 필지의 공부 면적(㎡, 숫자만)"}],
+  "landParcels": [{"jibun":"필지 지번 (예: 103-4)","area":"해당 필지의 공부 면적(㎡, 숫자만)","dong":"그 필지의 동·리 이름 (예: 고척동). 등기 토지의 표시 소재지번에 적힌 대로 — 필지마다 동이 다를 수 있으니(개봉동 457-15, 고척동 311-3) 첫 필지 동을 따라 쓰지 말 것"}],
   "siteJibunAll": ["등기 표제부(1동의 건물의 표시) '소재지번' 칸에 콤마로 나열된 지번 전부를 배열로 (예: [\"456\",\"458\",\"469\",\"456-1\",...]). 동 이름·도로명주소 제외, 숫자 지번만. 여러 줄에 걸쳐 이어져도 전부"],
   "floors": "층수 (예: 21/ 0 = 지상/지하)",
   "owner": "소유자 성명 (호별 다르면 콤마로 모두 나열)",
@@ -6478,7 +6481,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
          else if(result.feeSpecial!=null&&!sp)next.feeSpecial=prev.feeSpecial??"";}
         // landParcels는 배열이라 위 문자열 루프에서 제외 — 별도 처리 (명세표 다중 필지용)
         if(Array.isArray(result.landParcels)&&result.landParcels.length){
-          next.landParcels=result.landParcels.map(p=>({jibun:String((p&&p.jibun)||"").trim(),area:(()=>{const n=parseFloat(String((p&&p.area)||"").replace(/,/g,""));return isNaN(n)?"":n;})()})).filter(p=>p.jibun);
+          next.landParcels=result.landParcels.map(p=>({jibun:String((p&&p.jibun)||"").trim(),dong:String((p&&p.dong)||"").trim(),area:(()=>{const n=parseFloat(String((p&&p.area)||"").replace(/,/g,""));return isNaN(n)?"":n;})()})).filter(p=>p.jibun);
         }
         // 이중 안전장치: 표제부 '소재지번' 나열(siteJibunAll)에 있는데 '토지의 표시'(landParcels)에서 빠진 필지를 보충
         // (등기 토지의 표시가 표시번호 여러 블록·페이지 분할로 나뉘면 AI가 일부만 읽는 사고가 있었음 — 면적은 빈칸으로 두고 지번만 확보)
@@ -6642,7 +6645,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
       <div style={{fontSize:11,color:"#666",marginBottom:8}}><a href="https://www.eum.go.kr/" target="_blank" rel="noopener noreferrer" style={{color:C.acc,textDecoration:"underline"}}>토지이음(eum.go.kr)</a> 「지역·지구등 지정여부」를 필지별로 붙여넣으세요.</div>
       {_toiceParcels(ov).map((p,i,arr)=>(
         <div key={(p.jibun||"")+i} style={{marginBottom:8}}>
-          <div style={{fontSize:12,fontWeight:600,color:C.pri,marginBottom:2}}>{arr.length>1?`${i+1}) `:""}{_toiceDong(ov)} {p.jibun||"(지번)"}</div>
+          <div style={{fontSize:12,fontWeight:600,color:C.pri,marginBottom:2}}>{arr.length>1?`${i+1}) `:""}{p.dong||_toiceDong(ov)} {p.jibun||"(지번)"}</div>
           <textarea style={{...S.inp,width:"100%",minHeight:70,resize:"vertical",fontFamily:"inherit",fontSize:12,lineHeight:1.5}}
             value={(ov.toiceRaw||{})[p.jibun]||""}
             onChange={e=>u("toiceRaw",{...(ov.toiceRaw||{}),[p.jibun]:e.target.value})}
@@ -7271,7 +7274,8 @@ const assembleToice=(ov)=>{
   const blocks=list.map((p,i)=>{
     const body=cleanToice(raws[p.jibun]||"");
     if(!body)return"";
-    return multi?`${i+1}) ${dong?dong+" ":""}${p.jibun}\n${body}`:body;
+    const d=p.dong||dong;   // 필지마다 동이 다를 수 있음(개봉동 457-15 외 고척동 311-3, 2026-12-03)
+    return multi?`${i+1}) ${d?d+" ":""}${p.jibun}\n${body}`:body;
   }).filter(Boolean);
   return blocks.join("\n\n");
 };
