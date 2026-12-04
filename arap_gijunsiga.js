@@ -193,7 +193,7 @@
   }
 
   /**
-   * 계산. input: {year, structNo, structText?(대장 구조 텍스트 — 내용연수 그룹 판정), group?(그룹 직접 지정 1~4), built, remodel, top, landPrice, roof('1'|'0.8'|'0.6'), intel(0|1.1|1.2),
+   * 계산. input: {year, structNo, structText?(대장 구조 텍스트 — 내용연수 그룹 판정), group?(그룹 직접 지정 1~4), built, remodel, top, landPrice, roof('1'|'0.8'|'0.6'), intel(0|1.1|1.2), scaleArea?(건물 전체 연면적 — 주면 조정률Ⅱ 면적 판단에 행 합계 대신 씀),
    *              rows:[{floor,use,useOvr,area,ftype,extra,strctNo?,strctText?}]}
    * 반환: {ready, missing[], year, base, sIdx, group, rr(상속·증여, 리모델링 할증 포함), rrYD(양도, 할증 없음), loc, fIdx, adjIInon, adjIIatt, nonArea, attArea, resArea, areaAll,
    *        lines:[{floor,use,u,area,sIdx,group,rr,rrYD,isRes,isAtt,adjI,adjII,ftAdj,exAdj,adj,unitSJ,unitYD,vSJ,vYD}],
@@ -211,7 +211,8 @@
     var ready=!missing.length;
     var fIdx=floorsIdx(top),areaAll=0,nonArea=0,attArea=0,resArea=0;
     rows.forEach(function(r){var a=+r.area||0,f=ft(r.ftype);areaAll+=a;if(f[3])resArea+=a;else if(f[4])attArea+=a;else nonArea+=a;});
-    var adjIInon=Math.max(fIdx||0,areaIdx(nonArea),intel||0),adjIIatt=Math.max(fIdx||0,areaIdx(attArea),intel||0);
+    var scaleArea=+input.scaleArea>0?+input.scaleArea:0;   // 집합건물 호 하나만 계산할 때: 규모(조정률Ⅱ)는 건물 전체 연면적으로 본다
+    var adjIInon=Math.max(fIdx||0,areaIdx(scaleArea||nonArea),intel||0),adjIIatt=Math.max(fIdx||0,areaIdx(scaleArea||attArea),intel||0);
     var lines=[],totSJ=0,totYD=0,resSJ=0,resYD=0,nonresSJ=0,nonresYD=0;
     rows.forEach(function(r,i){
       var f=ft(r.ftype),e=ex(r.extra),area=+r.area||0;
