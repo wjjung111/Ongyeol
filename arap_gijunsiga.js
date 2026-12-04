@@ -4,7 +4,7 @@
  * 기준시가.html(계산기 앱)과 토지건물.html(ARM 건물평가 탭)이 이 파일 하나를 공유한다.
  * 아티팩트(claude.ai) 버전은 빌드 스크립트가 이 파일을 인라인해서 만든다 — 여기만 고치면 세 곳이 같이 바뀐다.
  *
- * 근거: 국세청 건물 기준시가 계산방법 고시(제2024-38호 2025년 / 제2026-39호 2026년) 및 2026년 해설서.
+ * 근거: 국세청 건물 기준시가 계산방법 고시(제2024-38호 2025년 / 제2025-39호 2026년) 및 2026년 해설서.
  *  - ㎡당 = 신축가격기준액 × 구조지수 × 용도지수 × 위치지수 × 경과연수별잔가율 × 개별건물특성조정률(상속·증여만) → 1,000원 미만 절사 → × 면적
  *  - 조정률Ⅱ(연면적)·Ⅲ(단독주택 면적)은 건물 전체가 아니라 해당 "부분"(비주거 본체 / 주택 본체 / 부속) 면적으로 판단 — 해설서 계산사례 p.68~69 방식
  *  - 부속부분(주차장·기계실·옥탑·부속창고 등)은 주용도의 용도지수를 적용한 뒤 조정률Ⅳ 60을 곱한다 — 적용요령 (6)
@@ -76,7 +76,8 @@
     if(no===4&&/목조|ALC|스틸하우스/i.test(t)&&!/철근|콘크리트|석조|라멘|PC/i.test(t))return 2;
     if(no===6&&/블록|블럭|황토/.test(t))return 3;
     return GROUP_OF[no]||1;}
-  function floorK(x){return Math.floor(x/1000)*1000;}
+  // 곱셈 끝자리 오차(예: 989,000 → 988,999.9999999999)로 천원이 깎이지 않게 아주 작은 값을 더한 뒤 절사 (2026-12-04)
+  function floorK(x){return Math.floor((x+1e-6)/1000)*1000;}
   function areaIdx(a){return a<1000?0.9:a<5000?1:a<10000?1.1:a<50000?1.2:1.3;}
   function floorsIdx(top){return top<=0?null:top<=5?0.9:top<=10?1:top<=15?1.1:top<=20?1.2:1.3;}
 
@@ -109,12 +110,17 @@
     if(/노래연습장|노래방|안마시술소|비디오물감상|게임제공업|복합유통|사행/.test(t))return R(40,"풍속영업시설 105");
     if(/인터넷컴퓨터게임|멀티미디어|PC방/i.test(t))return area>=500?R(40,"PC방 500㎡ 이상 → 풍속영업 105"):R(41,"PC방 500㎡ 미만 → 근생 95");
     if(/목욕장|사우나|찜질/.test(t))return area>=3000?R(37,"목욕장 3천㎡↑ 130"):area>=1000?R(38,"목욕장 1천~3천㎡ 115"):R(39,"목욕장 1천㎡ 미만 110");
+    if(/동물병원/.test(t))return R(41,"동물병원 근생 95");
     if(/종합병원/.test(t))return R(26,"종합병원 125"); if(/병원/.test(t))return R(27,"병원 110"); if(/의원|치과|한의원|산후조리|조산원|접골|침술/.test(t))return R(41,"의원 등 근생 95");
-    if(/오피스텔/.test(t))return R(28,"오피스텔 135"); if(/사무소|업무시설|금융|은행|출판사|신문사|소개업/.test(t))return (near||area<500)?R(41,"사무소 500㎡ 미만 근생 95"):R(29,"업무시설 115");
+    if(/오피스텔/.test(t))return R(28,"오피스텔 135");
+    if(/업무시설/.test(t)&&!near)return R(29,"업무시설 115 (대장 용도가 업무시설 — 층 면적과 무관)");
+    if(/사무소|업무시설|금융|은행|출판사|신문사|소개업/.test(t))return (near||area<500)?R(41,"사무소 500㎡ 미만 근생 95"):R(29,"업무시설 115");
     if(/방송|촬영소|전신전화|통신용/.test(t))return R(30,"방송통신 110"); if(/학원|교습소/.test(t))return (near||area<500)?R(41,"학원 500㎡ 미만 근생 95"):R(32,"학원 107");
     if(/학교|교육원|연수원|연구소|도서관|직업훈련/.test(t))return R(33,"교육연구시설"); if(/경로당|양로|고아원/.test(t))return R(35,"양로원·경로당");
     if(/어린이집|노인|복지|아동/.test(t))return near?R(41,"근생 해당 아동시설 95"):R(34,"노유자시설 109"); if(/수련|유스호스텔|청소년/.test(t))return R(36,"수련시설 110");
     if(/장례식장/.test(t))return R(44,"장례식장 115"); if(/화장시설|봉안|납골/.test(t))return R(42,"묘지관련 130"); if(/지식산업센터|아파트형공장/.test(t))return R(46,"지식산업센터 115");
+    if(/정비공장|자동차정비|자동차종합정비|자동차전문정비/.test(t))return near?R(41,"근생 해당 자동차 수리점 95"):R(56,"세차·정비·차고 67");
+    if(/주차전용|주차장|주차빌딩|주차타워/.test(t))return near?R(41,"근생 해당 95"):R(57,"주차장(주차전용 건물) 60");
     if(/냉동공장|반도체|디스플레이/.test(t))return R(47,"냉동·반도체 공장 100"); if(/공장|제조|수리점/.test(t))return (near||area<500)?R(41,"제조업소·수리점 근생 95"):R(48,"공장 78"); if(/발전/.test(t))return R(50,"발전소 90");
     if(/냉동창고|냉장창고/.test(t))return R(51,"냉동·냉장창고 105"); if(/창고|물류|하역|집배송/.test(t))return R(52,"창고 75"); if(/주유소|충전소|가스|위험물|석유/.test(t))return near?R(41,"근생 해당 95"):R(53,"위험물저장처리 90");
     if(/폐기물|고물상|하수/.test(t))return R(54,"자원순환 80"); if(/자동차매매|운전학원|정비학원/.test(t))return R(55,"자동차매매장·운전학원 75"); if(/세차|폐차|정비|검사장|차고/.test(t))return R(56,"세차·정비·차고 67");
@@ -130,6 +136,13 @@
   function isAttachedText(txt,mainUse,isRoofFloor){var t=String(txt||"");if(isRoofFloor)return true;if(ATT_RE.test(t))return true;
     if(/창고|차고/.test(t)&&(mainUse===1||mainUse===2))return true;return false;}
 
+  // 조정률Ⅳ 「상가의 1층·2층」(120·105) 적용 용도 — 적용요령 (5): 숙박 3~8, 판매·운수 9~13, 위락 14~18, 문화·집회 19~22, 운동 24~25,
+  // 의료 26~27, 업무 28~29, 근생 37~41(제조업소·종교집회장 제외). 종교 23·교육·노유자·공장·창고 등은 대상 아님 (2026-12-04)
+  function shopUse(no,why){no=+no;
+    if((no>=3&&no<=22)||(no>=24&&no<=29))return true;
+    if(no>=37&&no<=41)return !/제조업소|종교집회장/.test(String(why||""));
+    return false;}
+
   /**
    * 건축물대장 층별 항목 → 계산기 행. item: {gb:'지하|지상|옥탑', no:층번호, name:'지1층', purps:'제2종근린생활시설(사무소)', area, attach:'주건축물|부속건축물', strct}
    * mainPurps: 표제부 주용도 텍스트, top: 지상 최고층수, mainArea: 건물 연면적(주용도 면적요건 판단용). 반환 행에 use/ftype/note가 채워진다.
@@ -138,13 +151,15 @@
     var area=+item.area||0,txt=String(item.purps||""),roof=/옥탑/.test(String(item.gb||""))||/옥탑/.test(String(item.name||""));
     var mainM=mainPurps?mapUse(mainPurps,+mainArea||0):null;   // 주용도 지수는 건물 연면적 기준(사무소 500㎡ 등 면적 요건)
     var att=isAttachedText(txt,mainM?mainM.use:null,roof);
+    if(att&&!roof&&mainM&&mainM.use===57&&/주차/.test(txt))att=false;   // 주차전용빌딩의 주차장 층은 부속이 아니라 본체 — 조정률 60 미적용 (적용요령 (6) 단서)
     var m=(att&&mainM)?{use:mainM.use,why:"부속부분 → 주용도("+mainPurps+") 지수 "+mainM.use+"번 적용 후 조정률 60"}:mapUse(txt,area);
     var res=(m.use===1||m.use===2),ug=/지하/.test(String(item.gb||""))||/^지/.test(String(item.name||"")),n=+item.no||parseInt((String(item.name||"").match(/\d+/)||["0"])[0],10);
     var ftype;
     if(res)ftype=att?"res_att":(m.use===1?"apt":"res");
     else if(att)ftype="park";
     else if(ug)ftype=top<=5?(n<=1?"b1":"b2"):"none";
-    else ftype=n===1?"shop1":n===2?"shop2":"none";
+    else ftype=!shopUse(m.use,m.why)?"none":n===1?"shop1":n===2?"shop2":"none";
+    if(att&&!mainM&&m.use===57)m={use:m.use,why:m.why+" (주용도 확인 필요)"};
     var flag=/확인|미상|임시/.test(m.why);
     return {floor:String(item.name||"")+(/부속/.test(String(item.attach||""))?"(부속)":""),use:m.use,useOvr:"",area:area,ftype:ftype,extra:"1",note:flag?m.why:"",why:m.why,strctNo:item.strct?mapStructure(item.strct)[0]:null,strctText:item.strct||""};
   }
@@ -201,5 +216,5 @@
 
   root.ArapGijunsiga={BASE:BASE,STRUCT:STRUCT,STRUCT_OVR:STRUCT_OVR,GROUP_OF:GROUP_OF,LIFE:LIFE,USE:USE,USE_OVR:USE_OVR,LOC:LOC,LOC_OVR:LOC_OVR,FLOORTYPE:FLOORTYPE,EXTRA:EXTRA,
     noticeYear:noticeYear,structIdx:structIdx,useIdx:useIdx,locIdx:locIdx,residual:residual,structGroup:structGroup,floorK:floorK,areaIdx:areaIdx,floorsIdx:floorsIdx,
-    mapStructure:mapStructure,mapRoof:mapRoof,mapUse:mapUse,isAttachedText:isAttachedText,rowFromRegister:rowFromRegister,applyDandok:applyDandok,compute:compute};
+    mapStructure:mapStructure,mapRoof:mapRoof,mapUse:mapUse,shopUse:shopUse,isAttachedText:isAttachedText,rowFromRegister:rowFromRegister,applyDandok:applyDandok,compute:compute};
 })(typeof window!=="undefined"?window:this);

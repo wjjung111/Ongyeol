@@ -104,4 +104,36 @@ assert.equal(G.mapStructure('철근콘크리트구조')[0],4);
 { // 리모델링 경과연수 ⓝ은 내용연수 N 이하 (p.36 산식 단서)
   assert.equal(G.residual(2026,1970,1,2025),G.residual(2026,1970,1,2020));}
 
+// ── 2026-12-04 점검에서 찾은 오류 ──
+// 천원 절사: 곱이 딱 천원 단위일 때 끝자리 오차(988,999.9999999999)로 1,000원 깎이던 것
+assert.equal(G.floorK(860000*(100/100)*(115/100)*(100/100)*1),989000,'절사 오차 989,000');
+assert.equal(G.floorK(850000*(100/100)*(100/100)*(100/100)*0.58),493000,'절사 오차 493,000');
+assert.equal(G.floorK(988999.4),988000,'진짜 천원 미만은 그대로 절사');
+assert.equal(G.compute({year:2026,structNo:4,built:2026,top:6,landPrice:700000,rows:one(29,6000)}).lines[0].unitYD,989000,'2026 신축 업무시설 위치 100');
+// 용도 매핑: 대장이 업무시설이면 층 면적이 500㎡ 미만이어도 업무시설 115, 근생 사무소는 그대로 95
+assert.equal(G.mapUse('업무시설 사무소',300).use,29);
+assert.equal(G.mapUse('제2종근린생활시설 사무소',300).use,41);
+assert.equal(G.mapUse('사무소',300).use,41);
+assert.equal(G.mapUse('업무시설 오피스텔',30).use,28);
+assert.equal(G.mapUse('제2종근린생활시설 동물병원',120).use,41,'동물병원은 병원 110 아님');
+assert.equal(G.mapUse('의료시설 요양병원',900).use,27);
+assert.equal(G.mapUse('자동차관련시설 정비공장',900).use,56,'정비공장은 공장 78 아님');
+assert.equal(G.mapUse('공장',900).use,48);
+assert.equal(G.mapUse('자동차관련시설 주차장',2000).use,57);
+{ // 주차전용 건물: 주차장 층은 본체(57번 60, 부속 60 조정 없음). 일반 건물의 주차장은 종전대로 주용도 지수 + 부속 60
+  const p=G.rowFromRegister({gb:'지상',no:2,name:'2층',purps:'자동차관련시설 주차장',area:800},'자동차관련시설 주차장',5,4000);
+  assert.equal(p.use,57);assert.equal(p.ftype,'none');
+  const q=G.rowFromRegister({gb:'지하',no:1,name:'지1층',purps:'주차장',area:200},'업무시설',10,9000);
+  assert.equal(q.use,29);assert.equal(q.ftype,'park');}
+{ // 상가 1층·2층 120·105는 적용요령 (5)의 용도만 — 공장·창고·종교·교육·제조업소엔 안 붙음
+  const f=(purps,main,no,area)=>G.rowFromRegister({gb:'지상',no:no,name:no+'층',purps:purps,area:area},main,3,3000).ftype;
+  assert.equal(f('공장','공장',1,900),'none');
+  assert.equal(f('공장','공장',1,250),'none','500㎡ 미만 공장(제조업소 근생)도 제외');
+  assert.equal(f('창고시설','창고시설',1,900),'none');
+  assert.equal(f('종교시설 교회','종교시설',1,900),'none');
+  assert.equal(f('교육연구시설 학교','교육연구시설',2,900),'none');
+  assert.equal(f('업무시설 사무소','업무시설',1,300),'shop1');
+  assert.equal(f('숙박시설 여관','숙박시설',2,300),'shop2');
+  assert.equal(f('제1종근린생활시설 소매점','제1종근린생활시설',3,300),'none');}
+
 console.log('gijunsiga: 해설서 계산사례 전부 일치');
