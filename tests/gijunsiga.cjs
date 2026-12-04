@@ -119,6 +119,8 @@ assert.equal(G.mapUse('제2종근린생활시설 동물병원',120).use,41,'동�
 assert.equal(G.mapUse('의료시설 요양병원',900).use,27);
 assert.equal(G.mapUse('자동차관련시설 정비공장',900).use,56,'정비공장은 공장 78 아님');
 assert.equal(G.mapUse('공장',900).use,48);
+assert.equal(G.mapUse('기타공장 공장(사무실)',345.96).use,48,'대장이 공장이면 500㎡ 미만 층도 공장 78');
+assert.equal(G.mapUse('제2종근린생활시설 제조업소',250).use,41);
 assert.equal(G.mapUse('자동차관련시설 주차장',2000).use,57);
 { // 주차전용 건물: 주차장 층은 본체(57번 60, 부속 60 조정 없음). 일반 건물의 주차장은 종전대로 주용도 지수 + 부속 60
   const p=G.rowFromRegister({gb:'지상',no:2,name:'2층',purps:'자동차관련시설 주차장',area:800},'자동차관련시설 주차장',5,4000);
@@ -128,7 +130,8 @@ assert.equal(G.mapUse('자동차관련시설 주차장',2000).use,57);
 { // 상가 1층·2층 120·105는 적용요령 (5)의 용도만 — 공장·창고·종교·교육·제조업소엔 안 붙음
   const f=(purps,main,no,area)=>G.rowFromRegister({gb:'지상',no:no,name:no+'층',purps:purps,area:area},main,3,3000).ftype;
   assert.equal(f('공장','공장',1,900),'none');
-  assert.equal(f('공장','공장',1,250),'none','500㎡ 미만 공장(제조업소 근생)도 제외');
+  assert.equal(f('공장','공장',1,250),'none');
+  assert.equal(f('제2종근린생활시설 제조업소','제2종근린생활시설',1,250),'none','근생 제조업소는 제외');
   assert.equal(f('창고시설','창고시설',1,900),'none');
   assert.equal(f('종교시설 교회','종교시설',1,900),'none');
   assert.equal(f('교육연구시설 학교','교육연구시설',2,900),'none');
