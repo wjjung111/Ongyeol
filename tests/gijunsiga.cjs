@@ -139,4 +139,53 @@ assert.equal(G.mapUse('자동차관련시설 주차장',2000).use,57);
   assert.equal(f('숙박시설 여관','숙박시설',2,300),'shop2');
   assert.equal(f('제1종근린생활시설 소매점','제1종근린생활시설',3,300),'none');}
 
+// 자동 매핑 점검(2026-12-04) — 앞 규칙이 먼저 걸려 틀리던 글자들
+{ const U=(t,a)=>G.mapUse(t,a).use;
+  assert.equal(U('공장 아파트형공장',200),46,'아파트형공장은 아파트 110 아님');
+  assert.equal(U('공동주택 아파트',84),1);
+  assert.equal(U('자동차관련시설 운전학원',900),55,'운전학원은 학원 107 아님');
+  assert.equal(U('교육연구시설 학원',900),32);
+  assert.equal(U('창고시설 물류터미널',5000),52,'물류터미널은 운수시설 120 아님');
+  assert.equal(U('운수시설 여객자동차터미널',5000),13);
+  assert.equal(U('문화및집회시설 식물원',900),21,'식물원은 온실 50 아님');
+  assert.equal(U('동물및식물관련시설 온실',900),60);
+  assert.equal(U('동물및식물관련시설 축사',900),59);
+  assert.equal(U('자동차관련시설 전기자동차충전소',1200),57);
+  assert.equal(U('제1종근린생활시설 전기자동차충전소',300),41);
+  assert.equal(U('위험물저장및처리시설 주유소',300),53);
+  assert.equal(U('장례시설 동물전용장례식장',900),45);
+  assert.equal(U('묘지관련시설 동물화장시설',900),43);
+  assert.equal(U('장례시설 장례식장',900),44);
+  assert.ok(U('관리사무실',100)!==58,'관리사무실은 동물 관리사 70 아님');
+  assert.ok(U('마사지실',100)!==58);
+  assert.equal(U('관리사',100),58);
+  assert.equal(U('숙박시설 호스텔',900),4);
+  assert.equal(U('수련시설 유스호스텔',900),36);
+  assert.equal(U('숙박시설 다중생활시설',900),7);
+  assert.equal(U('제2종근린생활시설 다중생활시설(고시원)',300),41);
+  assert.equal(U('교육연구시설 유치원',900),33);
+  assert.equal(U('관광휴게시설 휴게소',900),31);
+  assert.equal(U('기타공장 공장(사무실)',345.96),48);
+  assert.equal(U('사무실',300),41);
+  assert.equal(G.mapStructure('흙벽돌조')[0],10,'흙벽돌조는 연와조 95 아님');
+  assert.equal(G.mapStructure('벽돌구조')[0],5);
+  assert.equal(G.mapStructure('블록구조')[0],6);
+  assert.equal(G.mapStructure('보강블록구조')[0],5);
+  assert.equal(G.mapStructure('석구조')[0],4);
+  assert.equal(G.mapRoof('기타지붕 칼라강판'),'0.8');
+  assert.equal(G.mapRoof('아연도강판'),'0.8');
+  assert.equal(G.mapRoof('자연석'),'0.6');
+  assert.equal(G.mapRoof('천연슬레이트'),'1');
+  assert.equal(G.mapRoof('슬레이트'),'0.8');
+  assert.equal(G.mapRoof('징크판넬'),'1');
+  assert.equal(G.mapRoof('(철근)콘크리트'),'1');
+  assert.equal(G.mapRoof('기타지붕 판넬'),'0.8');
+  // 관리사무실·경비실은 주용도 지수 그대로, 조정률 60 없음
+  const r=G.rowFromRegister({gb:'지상',no:1,name:'1층',purps:'관리사무실',area:80},'공장',2,3000);
+  assert.equal(r.use,48); assert.equal(r.ftype,'none');
+  const r2=G.rowFromRegister({gb:'지상',no:1,name:'1층',purps:'발전기실',area:30},'공장',2,3000);
+  assert.equal(r2.use,48); assert.equal(r2.ftype,'park');
+  const r3=G.rowFromRegister({gb:'지상',no:1,name:'1층',purps:'제2종근린생활시설 사무소',area:80},'공장',2,3000);
+  assert.equal(r3.use,41); }
+
 console.log('gijunsiga: 해설서 계산사례 전부 일치');
