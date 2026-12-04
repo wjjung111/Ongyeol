@@ -734,7 +734,9 @@ function getKey(){ try{ return localStorage.getItem(KEY_STORAGE)||DEFAULT_VKEY; 
 const netModes={};
 function hostOf(u){ const m=/^https?:\/\/([^\/]+)/.exec(u); return m?m[1]:"x"; }
 function tryFetch(url,attempt=1){ return fetch(url).then(async r=>{
-  const txt=await r.text(); let j=null; try{ j=JSON.parse(txt); }catch(e){}
+  let txt=await r.text(); let j=null;
+  txt=txt.replace(/"(mgmBldrgstPk|mgmUpBldrgstPk)"\s*:\s*(\d{16,})/g,'"$1":"$2"');   // 22자리 대장 고유번호는 숫자로 읽으면 끝자리가 뭉개져 서로 다른 동이 같아짐 → 글자로
+  try{ j=JSON.parse(txt); }catch(e){}
   const upstreamFail = r.status>=500 || (j&&j.OpenAPI_ServiceResponse) || /SERVICETIMEOUT|연결실패/.test(txt);
   if(upstreamFail && attempt<6){ await new Promise(res=>setTimeout(res,1000*attempt)); return tryFetch(url,attempt+1); }   // 공공데이터포털 간헐 타임아웃 재시도
   if(!r.ok) throw new Error("HTTP "+r.status); if(!j) throw new Error("JSON 아님"); return j; }); }
@@ -854,7 +856,7 @@ function renderBldPanel(idx){
     ["사용승인일",d8(t.useAprDay),"층수",`지상 ${+t.grndFlrCnt||0}층 / 지하 ${+t.ugrndFlrCnt||0}층`],
     ["세대/가구/호",`${+t.hhldCnt||0}세대 / ${+t.fmlyCnt||0}가구 / ${+t.hoCnt||0}호`,"승강기",`승용 ${+t.rideUseElvtCnt||0}대 · 비상용 ${+t.emgenUseElvtCnt||0}대`],
     ["주차",park,"",""]];
-  const fl=IMP.floors.filter(it=>!multi||tx(it.dongNm)===tx(t.dongNm));
+  const fl=flrsOf(t);
   const grp=x=>{ const g=String(x.flrGbCd||""); const nm=(x.flrGbCdNm||"")+(x.flrNoNm||""); return (g==="10"||/지하/.test(nm))?0 : (g==="30"||/옥탑/.test(nm))?2 : 1; };
   const fls=fl.slice().sort((a,b)=>{ const ga=grp(a), gb=grp(b); if(ga!==gb) return gb-ga; const na=Number(a.flrNo||0), nb=Number(b.flrNo||0); return ga===0? na-nb : nb-na; });   // 대장처럼 위층부터
   const flSum=fl.reduce((a,x)=>a+(+x.area||0),0);
@@ -867,8 +869,14 @@ function setBldOpen(on){ const w=$("qBldWrap"); w.classList.toggle("open",on); w
 $("toggleBld").addEventListener("click",()=>setBldOpen(!$("qBldWrap").classList.contains("open")));
 // ── 여러 동 건물(공장·창고 단지 등): 동마다 표제부가 따로 있고 층별개요에 dongNm이 붙어 옴 → 건물 기준시가는 동별로 계산 ──
 const tx=v=>String(v==null?"":v).trim();
+// 그 동의 층별개요. 동 이름(dongNm)이 비어 있는 대장(대구 율암동 1147-3 — 주1·주2·부속 모두 동 이름 공백)은 이름으로 가르면 모든 층이 동마다 다 들어가
+// 면적·금액이 동 수만큼 겹쳤다(2026-12-04) → 대장 고유번호(mgmBldrgstPk)가 있으면 그걸로 가르고, 없을 때만 동 이름으로
+function flrsOf(t){ if(!IMP) return []; const all=IMP.floors; if(IMP.titles.length<2||!t) return all;
+  const pk=tx(t.mgmBldrgstPk);
+  if(pk&&all.length&&all.every(f=>tx(f.mgmBldrgstPk))) return all.filter(f=>tx(f.mgmBldrgstPk)===pk);
+  return all.filter(f=>tx(f.dongNm)===tx(t.dongNm)); }
 function sortTitles(a){ return a.slice().sort((x,y)=>(/부속/.test(tx(x.mainAtchGbCdNm))?1:0)-(/부속/.test(tx(y.mainAtchGbCdNm))?1:0)||tx(x.dongNm).localeCompare(tx(y.dongNm),"ko",{numeric:true})); }
-const dongName=t=>tx(t.dongNm)||tx(t.bldNm)||"(동 이름 없음)";
+const dongName=t=>tx(t.dongNm)||tx(t.bldNm)||(/부속/.test(tx(t.mainAtchGbCdNm))?"부속건축물":"(동 이름 없음)");
 function fillDongSel(){
   const ts=IMP.titles, row=$("qDongRow");
   row.hidden=ts.length<2; if(ts.length<2) return;
@@ -897,7 +905,7 @@ function dongDerive(idx){
     f.siteName=IMP.addr+(tx(t.bldNm)?" "+tx(t.bldNm):"")+(multi?" "+dongName(t):"");
   } else { notes.push("표제부 조회 실패"+(IMP.titleErr?": "+IMP.titleErr:"")); f.siteName=IMP.addr; }
   // 층별개요: 여러 동이면 그 동 것만
-  let fl=IMP.floors.filter(it=>!multi||!t||tx(it.dongNm)===tx(t.dongNm));
+  let fl=flrsOf(t);
   const mainTxt=(t&&[t.mainPurpsCdNm,t.etcPurps].filter(Boolean).join(" "))||"";
   const top=+f.topFloor||0;
   let fallback=false, rows;
