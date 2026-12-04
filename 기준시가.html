@@ -285,7 +285,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 24px 40px;color:var(--ink3);font
       <label class="f"><span>평가기준일 <small>(상속개시일·증여일·양도일)</small></span><input type="date" id="evalDate"></label>
       <label class="f"><span>적용 고시연도</span>
         <select id="noticeYear">
-          <option value="2026">2026년 (제2026-39호, 기준액 860,000)</option>
+          <option value="2026">2026년 (제2025-39호, 기준액 860,000)</option>
           <option value="2025">2025년 (제2024-38호, 기준액 850,000)</option>
         </select></label>
       <label class="f"><span>건물명·소재지 <small>(선택)</small></span><input type="text" id="siteName"></label>
@@ -366,7 +366,7 @@ footer{max-width:1280px;margin:0 auto;padding:0 24px 40px;color:var(--ink3);font
 </main>
 
 <footer>
-  근거: 국세청 건물 기준시가 계산방법 고시(제2026-39호·제2024-38호) 및 2026년 해설서. ㎡당 금액은 1,000원 미만 절사 후 면적을 곱합니다. 잔가율은 정액법(최종잔존가치율 10%)으로 고시 잔가율표와 동일하게 계산되며, 리모델링(대수선) 건물은 Rn = 1−(1−R)×(n−0.3ⓝ)/N 을 적용합니다.
+  근거: 국세청 건물 기준시가 계산방법 고시(제2025-39호·제2024-38호) 및 2026년 해설서. ㎡당 금액은 1,000원 미만 절사 후 면적을 곱합니다. 잔가율은 정액법(최종잔존가치율 10%)으로 고시 잔가율표와 동일하게 계산되며, 리모델링(대수선) 건물은 Rn = 1−(1−R)×(n−0.3ⓝ)/N 을 적용합니다.
   2026년 해설서는 조정내용(목구조 115, 위치지수 18번 108)과 본표 인쇄값(120, 118)이 다릅니다. 이 계산기는 조정내용 값을 따르며, 해당 항목이 걸리는 건은 고시 원문으로 재확인하세요.
   이 계산은 보충적 평가액(기준시가)이며, 시가(매매·감정·수용 등)가 있으면 시가가 우선합니다.
 </footer>
@@ -441,6 +441,7 @@ function calc(){
 
   // 힌트
   $("yearHint").textContent = `${year}년 고시 적용 · 건물신축가격기준액 ${fmt(base)}원/㎡ · 잔가율표 기준연도 ${year} (신축 ${year}년 = 1.000)`;
+  const yw=yearWarn(); if(yw) $("yearHint").textContent+="  ·  ⚠ "+yw; $("yearHint").style.color=yw?"var(--warn)":"";
   let ch=[];
   ch.push(`구조지수 ${sIdx} · Ⅰ그룹~Ⅳ그룹 중 ${["","Ⅰ(50년)","Ⅱ(40년)","Ⅲ(30년)","Ⅳ(20년)"][group]}`);
   ch.push(rr!==null?`잔가율 ${rr.toFixed(3)} (경과 ${Math.max(0,year-built)}년${remodel?(mode==="sj"?", 리모델링 할증 반영":", 리모델링 할증 없음(양도)"):""})`:"신축연도 입력 필요");
@@ -591,12 +592,17 @@ function houseBlock(){
   if(H&&rows.some(r=>/^res/.test(r.ftype))) return {html:`<p class="hint" id="qHouse">🏠 개별주택가격: ${H.err?`조회 실패(${escH(H.err)})`:"이 지번으로 공시된 가격이 없습니다(미공시이거나 개별주택가격 대상 아님)"} — <a href="https://www.realtyprice.kr/" target="_blank" rel="noopener">부동산공시가격 알리미</a>에서 확인해 「상세 입력·수정」에 넣으세요.</p>`,tsv:null};
   return {html:"",tsv:null};
 }
+// 평가기준일 연도의 고시가 이 계산기에 없을 때(2027년 이후·2024년 이전) — 다른 해 고시로 계산한 참고값임을 알림 (2026-12-04, 예전엔 말없이 가까운 해 고시로 계산)
+function yearWarn(){ const d=$("evalDate").value, ey=/^\d{4}-/.test(d)?+d.slice(0,4):0, ny=+$("noticeYear").value;
+  if(!ey||BASE[ey]) return "";
+  return `평가기준일이 ${ey}년인데 이 계산기에는 ${Object.keys(BASE).join("·")}년 고시만 있습니다 — ${ny}년 고시(기준액·지수·잔가율 ${ny}년 기준)로 계산한 참고값입니다. ${ey}년 고시를 따로 확인하세요.`; }
 let Q_TSV="";   // 「📋 표 복사」가 복사할 글(탭 구분)
 const tsvLine=a=>a.map(v=>String(v??"").replace(/[\t\n]/g," ")).join("\t");
 function renderQuick(res){
   const box=$("qResult"); if(!box) return;
   const multi=IMP&&IMP.titles.length>1&&DONG_ST.length===IMP.titles.length;
   const hb=houseBlock(), hTsv=hb.tsv?["",tsvLine(hb.tsv)]:[];
+  const yw=yearWarn(); if(yw) hb.html=`<p class="hint" id="qYearWarn" style="color:var(--warn);font-weight:700;margin:0 0 10px">⚠ ${yw}</p>`+hb.html;
   if(!multi){
     const q=quickParts(res,rows,basis,curDongF());
     if(!q){ box.innerHTML=hb.html; Q_TSV=""; return; }
@@ -772,6 +778,18 @@ function searchPnu(q,key){
 const nedUrl=(op,pnu,key)=>API_BASE+"/ned/data/"+op+"?key="+key+"&pnu="+pnu+"&format=json&numOfRows=100&pageNo=1";
 const bldUrl=(op,pnu)=>PROXY_BASE+"/bld?op="+op+"&pnu="+pnu;
 const apiItems=d=>{ const it=d&&d.response&&d.response.body&&d.response.body.items&&d.response.body.items.item; return it?(Array.isArray(it)?it:[it]):[]; };
+// 표제부·층별개요가 100행을 넘으면(큰 건물·여러 동) 다음 쪽까지 받아 한 응답으로 합침 — 예전엔 첫 쪽만 받아 나머지 층이 말없이 빠졌다 (2026-12-04)
+async function bldAll(op,pnu){
+  const first=await callApi(bldUrl(op,pnu)+"&numOfRows=100&pageNo=1");
+  const b=first&&first.response&&first.response.body; if(!b) return first;
+  const total=+b.totalCount||0; let items=apiItems(first);
+  if(total>items.length&&items.length){
+    const pages=Math.min(30,Math.ceil(total/items.length)), per=items.length;
+    for(let pg=2;pg<=pages;pg++){ const it=apiItems(await callApi(bldUrl(op,pnu)+"&numOfRows="+per+"&pageNo="+pg)); if(!it.length) break; items=items.concat(it); }
+    b.items={item:items};
+    if(items.length<total) first._short={got:items.length,total};
+  }
+  return first; }
 function pickYear(fields,year){ if(!fields.length) return null; const y=fields.filter(f=>String(f.stdrYear)===String(year)); const pool=y.length?y:fields;
   return pool.reduce((b,f)=> !b||(f.stdrYear||"")>(b.stdrYear||"")||((f.stdrYear||"")===(b.stdrYear||"")&&(f.lastUpdtDt||"")>(b.lastUpdtDt||""))?f:b, null); }
 
@@ -788,8 +806,8 @@ async function importByAddress(q){
     const evalYear = +($("evalDate").value||"").slice(0,4) || new Date().getFullYear();
     const [landD,titleD,flrD,houseD] = await Promise.all([
       callApi(nedUrl("getLandCharacteristics",s.pnu,key)).catch(e=>({err:String(e.message||e)})),
-      callApi(bldUrl("getBrTitleInfo",s.pnu)).catch(e=>({err:String(e.message||e)})),
-      callApi(bldUrl("getBrFlrOulnInfo",s.pnu)).catch(e=>({err:String(e.message||e)})),
+      bldAll("getBrTitleInfo",s.pnu).catch(e=>({err:String(e.message||e)})),
+      bldAll("getBrFlrOulnInfo",s.pnu).catch(e=>({err:String(e.message||e)})),
       callApi(nedUrl("getIndvdHousingPriceAttr",s.pnu,key)).catch(e=>({err:String(e.message||e)}))
     ]);
     raw.land=landD; raw.title=titleD; raw.floors=flrD; raw.house=houseD;
@@ -801,6 +819,8 @@ async function importByAddress(q){
     else notes.push("토지특성 조회 실패"+(landD&&landD.err?": "+landD.err:""));
     // 표제부·층별개요 → 동 하나씩(여러 동이면 드롭다운으로 고름). 동 바꿀 때 다시 부르지 않게 받아 둔 것으로 채움
     IMP={addr:s.addr||q, titles:sortTitles(apiItems(titleD)), floors:apiItems(flrD), titleErr:titleD&&titleD.err, flrErr:flrD&&flrD.err, notes:notes.slice()};
+    IMP.flrShort=(flrD&&flrD._short)||null;
+    if(IMP.flrShort) notes.push(`⚠ 층별개요 ${IMP.flrShort.total}행 중 ${IMP.flrShort.got}행만 받음 — 빠진 층이 있습니다`);
     // 개별주택가격 (필드명이 서비스마다 달라 가격으로 보이는 값을 탐색) — 연도별로 정리해 두고 평가기준일 현재 공시된 연도 것을 씀
     const hroot=houseD&&(houseD.indvdHousingPrices||houseD.indvdHousingPricess); const hf=(hroot&&hroot.field)||[];
     IMP.house={years:houseYears(hf), err:(houseD&&houseD.err)||""};
@@ -913,6 +933,7 @@ function applyBldDong(idx){
   const st=$("apiStatus");
   if(fallback){ st.className="status err"; st.textContent=`⚠ ${IMP.addr}${multi?" "+dongName(t):""} · 층별개요가 공공 API에 아직 없습니다(신축이면 반영이 늦을 수 있음) — 표제부 연면적 ${fmt(+t.totArea)}㎡로 1행 넣었습니다. 층마다 용도가 다르면 「상세 입력·수정」에서 나눠 주세요`; }
   else if(!fl.length){ st.className="status err"; st.textContent=`⚠ ${IMP.addr} · 표제부·층별개요가 없습니다 — 「상세 입력·수정」에서 층을 직접 넣어 주세요`; }
+  else if(IMP.flrShort){ st.className="status err"; st.textContent=`⚠ ${IMP.addr} · 층별개요 ${IMP.flrShort.total}행 중 ${IMP.flrShort.got}행만 받았습니다 — 빠진 층이 있으니 다시 조회하거나 「상세 입력·수정」에서 채워 주세요`; }
   else { st.className="status ok"; st.textContent="✅ 불러옴: "+IMP.addr+(multi?" "+dongName(t):"")+" · 층 "+fl.length+"개 · '검토' 태그가 붙은 행과 용도지수를 확인하세요"; }
   const qs=$("qStatus"); if(qs.textContent){ qs.className=st.className; qs.textContent=st.textContent; }
   $("apiRaw").textContent=notes.join("\n")+"\n\n"+JSON.stringify(IMP_RAW,null,1).slice(0,20000);
