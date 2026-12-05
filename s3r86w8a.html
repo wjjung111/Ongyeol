@@ -821,6 +821,52 @@ var e,t,r="function"==typeof Symbol?Symbol:{},a=r.iterator||"@@iterator",n=r.toS
 //# sourceMappingURL=babel.min.js.map
 
   </script>
+  <script>
+  // ⚡ 빠른 시작(2026-12-05) — 화면 코드(아래 text/babel 두 블록)를 열 때마다 Babel로 번역하느라 5초쯤 걸리던 것을,
+  // 번역 결과를 이 브라우저(IndexedDB 'arap-jsx-cache')에 기억해 두고 다음부터는 그대로 실행한다.
+  // 코드가 바뀌면(앱 업데이트) 지문(hash)이 달라져 그때 한 번만 다시 번역한다. 저장건(localStorage)은 건드리지 않는다.
+  // 기억 장치를 못 쓰는 환경이면 예전처럼 매번 번역한다.
+  (function(){
+    try{Babel.disableScriptTags();}catch(e){return;}   // Babel 자동 번역을 끄고 아래에서 직접 — 못 끄면 예전 방식 그대로
+    var PRESETS=['react','env'],PLUGINS=['proposal-class-properties','proposal-object-rest-spread','transform-flow-strip-types'];   // Babel 자동 번역과 같은 설정
+    var DB='arap-jsx-cache',ST='c',PAGE='s3r86w8a:';
+    function hash(s){var a=2166136261,b=5381;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);a=Math.imul(a^c,16777619);b=(Math.imul(b,33)+c)|0;}return (a>>>0).toString(36)+'.'+(b>>>0).toString(36)+'.'+s.length;}
+    function run(code){var el=document.createElement('script');el.text=code;document.head.appendChild(el);}
+    function compile(src){return Babel.transform(src,{presets:PRESETS,plugins:PLUGINS}).code;}
+    function openDb(){return new Promise(function(res){var done=false,fin=function(v){if(!done){done=true;res(v);}};
+      try{var r=indexedDB.open(DB,1);r.onupgradeneeded=function(){r.result.createObjectStore(ST);};r.onsuccess=function(){fin(r.result);};r.onerror=r.onblocked=function(){fin(null);};}catch(e){fin(null);}
+      setTimeout(function(){fin(null);},1500);});}
+    function idbGet(db,k){return new Promise(function(res){if(!db)return res(null);
+      try{var q=db.transaction(ST).objectStore(ST).get(k);q.onsuccess=function(){res(q.result||null);};q.onerror=function(){res(null);};}catch(e){res(null);}});}
+    function idbPut(db,k,v){if(!db)return;try{db.transaction(ST,'readwrite').objectStore(ST).put(v,k);}catch(e){console.warn('jsx cache put',e);}}
+    function start(){
+      var blocks=[].slice.call(document.querySelectorAll('script[type="text/babel"]')),ran=blocks.map(function(){return false;});
+      var ver=(window.Babel&&Babel.version)||'',t0=performance.now(),miss=0;
+      function one(db,i,hit){
+        if(ran[i])return;ran[i]=true;
+        try{var src=blocks[i].textContent,key=ver+':'+hash(src),code=hit&&hit.key===key?hit.code:null;
+          if(!code){miss++;code=compile(src);idbPut(db,PAGE+i,{key:key,code:code});}
+          run(code);
+        }catch(e){console.error('화면 코드 실행 실패',e);}
+      }
+      function all(db,hits){blocks.forEach(function(s,i){one(db,i,hits&&hits[i]);});
+        window.__arapBoot={ms:Math.round(performance.now()-t0),compiled:miss,blocks:blocks.length};
+        var n=document.getElementById('arap-boot');if(n)n.remove();}
+      openDb().then(function(db){
+        return Promise.all(blocks.map(function(s,i){return idbGet(db,PAGE+i);})).then(function(hits){
+          var need=blocks.some(function(s,i){return !hits[i];});
+          if(!need)return all(db,hits);
+          // 처음(또는 업데이트 직후) 한 번은 번역이 필요 — 빈 화면 대신 안내를 먼저 그리고 시작
+          var n=document.createElement('div');n.id='arap-boot';n.textContent='화면 준비 중… 업데이트 후 처음 한 번만 5초쯤 걸립니다.';
+          n.style.cssText='padding:40px 16px;text-align:center;color:#64748b;font:14px "Malgun Gothic",sans-serif;';
+          var mb=document.getElementById('mode-bar');if(mb&&mb.parentNode)mb.parentNode.insertBefore(n,mb.nextSibling);
+          return new Promise(function(res){setTimeout(function(){all(db,hits);res();},50);});
+        });
+      }).catch(function(e){console.warn('jsx cache',e);all(null,null);});
+    }
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+  })();
+  </script>
   <script data-src="https://unpkg.com/lodash@4/lodash.min.js">
 /**
  * @license
