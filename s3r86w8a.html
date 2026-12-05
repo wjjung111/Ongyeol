@@ -1596,7 +1596,9 @@ function SummaryBar({ov,step,res,children}){
   // 「지금 결과」 상자 — 스크롤로 화면 위로 사라지면 위쪽에 떠서 계속 보이게(2026-11-20 사용자). 화면 밖 판정은 IntersectionObserver(본문 안쪽 스크롤도 잡힘)
   const resBox=ref=>step>=1&&fT>0?<div ref={ref} className="js-grp res"><b>지금 결과</b>
         {fU>0?<span><i>결정단가</i>{fmt(fU)}</span>:null}
+        {desk&&effArea?<span><i>탁상단가</i>{fmt(Math.round(desk/effArea))}</span>:null}
         <span><i>감정평가액</i><strong>{fmt(fT)}</strong></span>
+        {desk?<span><i>탁상</i>{fmt(desk)}</span>:null}
         {desk?<span><i>탁상 대비</i>{((fT/desk-1)*100).toFixed(2)}%</span>:null}
       </div>:null;
   const [resEl,setResEl]=useState(null),[resFloat,setResFloat]=useState(null);
@@ -2106,7 +2108,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
       // 등기에서 지번을 읽었으면 그 주소로 건축물대장을 바로 불러온다(동·호까지) — 접수 이미지만 인식한 경우는 안 함 (2026-12-05)
       if(window.ArapBldrgst&&window.ArapBldrgst.autoAddrs&&String(result.jibun||"").trim()){
         const addrs=window.ArapBldrgst.autoAddrs(result.jibun,[...(Array.isArray(result.landParcels)?result.landParcels:[]),...(Array.isArray(result.siteJibunAll)?result.siteJibunAll:[])]);
-        if(addrs.length)setBldAuto({n:Date.now(),addrs,dong:String(result.dong||""),ho:String(result.ho||""),area:String(result.area||"")});
+        if(addrs.length)setBldAuto({n:Date.now(),addrs,dong:String(result.dong||""),ho:String(result.ho||""),floor:String(result.floor||""),area:String(result.area||"")});
       }
     }catch(e){
       setError("인식 실패: "+e.message);
@@ -6058,7 +6060,9 @@ function SummaryBar({ov,step,res,children}){
   // 「지금 결과」 상자 — 스크롤로 화면 위로 사라지면 위쪽에 떠서 계속 보이게(2026-11-20 사용자). 화면 밖 판정은 IntersectionObserver(본문 안쪽 스크롤도 잡힘)
   const resBox=ref=>step>=1&&fT>0?<div ref={ref} className="js-grp res"><b>지금 결과</b>
         {fU>0?<span><i>결정단가</i>{fmt(fU)}</span>:null}
+        {desk&&effArea&&dpList.length<=1?<span><i>탁상단가</i>{fmt(Math.round(desk/effArea))}</span>:null}
         <span><i>감정평가액</i><strong>{fmt(fT)}</strong></span>
+        {desk?<span><i>{dpList.length>1?"탁상 합계":"탁상"}</i>{fmt(desk)}</span>:null}
         {desk?<span><i>탁상 대비</i>{((fT/desk-1)*100).toFixed(2)}%</span>:null}
       </div>:null;
   const [resEl,setResEl]=useState(null),[resFloat,setResFloat]=useState(null);
@@ -6649,7 +6653,7 @@ function Step2({ov,setOv,propType,setPropType,pushUndo}){
       if(window.ArapBldrgst&&window.ArapBldrgst.autoAddrs&&String(result.jibun||"").trim()){
         const addrs=window.ArapBldrgst.autoAddrs(result.jibun,[...(Array.isArray(result.landParcels)?result.landParcels:[]),...(Array.isArray(result.siteJibunAll)?result.siteJibunAll:[])]);
         const nz=(v,suffix)=>String(v||"").trim().replace(/^제/,"").replace(new RegExp(suffix+"$"),"");
-        const us=(Array.isArray(result.units)&&result.units.length?result.units:[result]).filter(u=>u&&String(u.ho||"").trim()).map(u=>({dong:nz(u.dong,"동"),ho:nz(u.ho,"호"),area:String(u.area||"")}));
+        const us=(Array.isArray(result.units)&&result.units.length?result.units:[result]).filter(u=>u&&String(u.ho||"").trim()).map(u=>({dong:nz(u.dong,"동"),ho:nz(u.ho,"호"),floor:String(u.floor||""),area:String(u.area||"")}));
         if(addrs.length)setBldAuto({n:Date.now(),addrs,dong:us[0]?us[0].dong:"",units:us});
       }
     }catch(e){
