@@ -15,6 +15,7 @@ const adapter=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(m=>m[1].i
 // ── 정적 확인 ──
 // 어댑터가 사례·전례 항목에 leaderLabel을 붙이고, 두 Babel 블록(단일·여러 호수)의 StepMap이 모두 그 어댑터를 부른다
 assert.match(adapter,/kind:g\.kind[\s\S]*?leaderLabel:true/,'사례·전례 항목에 leaderLabel');
+assert.match(adapter,/kind:'본건'[^\n]*leaderLabel:true/,'본건도 leaderLabel(도형 없을 때 점 이름표 끌기, 2026-12-05)');
 const babel=[...html.matchAll(/<script type="text\/babel"[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
 const withMap=babel.filter(b=>b.includes('function StepMap('));
 assert.equal(withMap.length,2,'StepMap이 단일·여러 호수 두 블록에 하나씩');
