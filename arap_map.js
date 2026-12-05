@@ -253,6 +253,34 @@ function parcel(q,key){
 }
 // 저장소(localStorage)에 넣기엔 너무 큰 도형은 버린다 — 화면에는 그려도 저장은 안 한다
 function geomFits(g){try{return JSON.stringify(g).length<=8000;}catch(e){return false;}}
+// 큰 필지(대단지 아파트 등)는 도형이 8000자를 넘어 통째로 버려졌다 → 본건이 점 핀이 돼 이름표를 끌 수 없었음(2026-12-05 돈암동 한신한진).
+// 좌표를 소수 6자리(약 0.1m)로 줄이고, 그래도 크면 눈에 안 띄는 꼭짓점부터 솎아(더글러스-포이커) 크기 안에 넣는다. 끝내 안 되면 null.
+function slimGeom(g){
+  try{
+    var seg=function(p,a,b){var dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy,t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;
+      t=Math.max(0,Math.min(1,t));var x=a[0]+t*dx-p[0],y=a[1]+t*dy-p[1];return Math.sqrt(x*x+y*y);};
+    var dp=function(pts,tol){
+      if(pts.length<5)return pts;
+      var keep=[],st=[[0,pts.length-1]];keep[0]=keep[pts.length-1]=true;
+      while(st.length){var r=st.pop(),mx=0,mi=-1;
+        for(var i=r[0]+1;i<r[1];i++){var d=seg(pts[i],pts[r[0]],pts[r[1]]);if(d>mx){mx=d;mi=i;}}
+        if(mi>=0&&mx>tol){keep[mi]=true;st.push([r[0],mi],[mi,r[1]]);}}
+      var out=pts.filter(function(_,i){return keep[i];});
+      return out.length>=4?out:pts;   // 고리는 최소 4점(닫힌 삼각형)
+    };
+    var rnd=function(c){return [Math.round(c[0]*1e6)/1e6,Math.round(c[1]*1e6)/1e6];};
+    var polys=(g.type==='Polygon'?[g.coordinates]:g.coordinates).map(function(poly){return poly.map(function(ring){return ring.map(rnd);});});
+    var make=function(tol){
+      var ps=polys.map(function(poly){return poly.map(function(ring){
+        if(!tol)return ring;
+        var mid=Math.floor(ring.length/2);   // 닫힌 고리라 처음=끝 — 반으로 갈라 솎는다
+        var a=dp(ring.slice(0,mid+1),tol),b=dp(ring.slice(mid),tol);return a.concat(b.slice(1));});});
+      return g.type==='Polygon'?{type:'Polygon',coordinates:ps[0]}:{type:'MultiPolygon',coordinates:ps};
+    };
+    for(var tol=0,k=0;k<14;k++,tol=tol?tol*2:0.000005){var o=make(tol);if(geomFits(o))return o;}
+  }catch(e){console.error('필지 도형 줄이기',e);}
+  return null;
+}
 // 두 지점 사이 직선거리(m) — 하버사인
 function dist(a,b){
   var R=6371000,rad=Math.PI/180,dy=(b.y-a.y)*rad,dx=(b.x-a.x)*rad,y1=a.y*rad,y2=b.y*rad;
@@ -972,7 +1000,7 @@ function create(opt){
       }));
     }).then(function(){
       // 필지 경계 — poly를 요청한 항목(토지)만. 한 번 시도한 것은 다시 부르지 않는다.
-      var need=items.filter(function(it){return it.poly&&it.xy&&!it.xy.geom&&!it.xy.geomTried;});
+      var need=items.filter(function(it){return it.poly&&it.xy&&!it.xy.geom&&it.xy.geomTried!==2;});
       if(!need.length)return;
       var pn=0;
       status('필지 경계 불러오는 중… (0/'+need.length+')');
@@ -980,8 +1008,8 @@ function create(opt){
         var q=(it.xy.pnu&&!it.xy.manual)?{pnu:it.xy.pnu}:{x:it.xy.x,y:it.xy.y};
         return parcel(q,key).then(function(g){
           pn++;status('필지 경계 불러오는 중… ('+pn+'/'+need.length+')');
-          it.xy.geomTried=true;
-          if(g&&geomFits(g))it.xy.geom=g;
+          it.xy.geomTried=2;   // 2 = 큰 도형 줄여 쓰기(slimGeom) 뒤의 시도. 옛 표시(true)는 한 번 다시 받아 본다
+          var sg=g&&slimGeom(g);if(sg)it.xy.geom=sg;
         });
       }));
     }).then(function(){
@@ -1023,7 +1051,7 @@ function create(opt){
     var next=(list||[]).filter(function(it){return it&&String(it.loc||'').trim();}),need=false;
     next.forEach(function(it){
       var c=it.o&&it.o._xy;
-      if(c&&isFinite(c.x)&&isFinite(c.y)&&c.q===query(it.loc,it.region)&&(!it.poly||c.geom||c.geomTried))it.xy=c;else need=true;
+      if(c&&isFinite(c.x)&&isFinite(c.y)&&c.q===query(it.loc,it.region)&&(!it.poly||c.geom||c.geomTried===2))it.xy=c;else need=true;
     });
     if(need)return refresh(next,false);
     items=next;draw(true);return Promise.resolve();
@@ -1037,5 +1065,5 @@ function create(opt){
   };
 }
 
-window.ArapMap={create:create,load:load,geocode:geocode,query:query,sggOfAddr:sggOfAddr,dist:dist,distText:distText};
+window.ArapMap={_slimGeom:slimGeom,create:create,load:load,geocode:geocode,query:query,sggOfAddr:sggOfAddr,dist:dist,distText:distText};
 })();

@@ -229,7 +229,7 @@
       var region=(window.ArapMap&&ArapMap.sggOfAddr)?ArapMap.sggOfAddr(ov.jibun||''):'';
       var out=ArapJiphapParcels(ov).map(function(p){
         var loc=p.address;if(!store[loc])store[loc]={};
-        return {o:store[loc],kind:'본건',label:'[본건]',labelGroup:'subject',boundaryLeader:true,color:'#dc2626',loc:loc,region:'',pick:true,poly:true};
+        return {o:store[loc],kind:'본건',label:'[본건]',labelGroup:'subject',boundaryLeader:true,color:'#dc2626',loc:loc,region:'',pick:true,poly:true,leaderLabel:true};   // leaderLabel: 필지 도형을 못 받아 점으로 찍혀도 이름표를 끌 수 있게
       });
       groups(sfx).forEach(function(g){
         var tr=g.kind==='거래사례',o=store[g.key],name=sv(tr?g.list[0].x.aptName:g.list[0].x.buildingName);
