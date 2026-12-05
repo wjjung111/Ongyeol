@@ -30,7 +30,7 @@ const server=http.createServer((req,res)=>{const f=path.join(root,decodeURICompo
       await page.evaluate(()=>{for(const el of document.querySelectorAll('div')){if(el.scrollHeight>el.clientHeight+50&&/(auto|scroll)/.test(getComputedStyle(el).overflowY))el.scrollTop=el.scrollHeight;}window.scrollTo(0,document.body.scrollHeight);});
       const fl=sc.locator('.js-float');await fl.waitFor({state:'visible'});
       const t=await fl.innerText();console.log(mode,JSON.stringify(t.replace(/\s+/g,' ')));
-      assert.match(t,/감정평가액/);if(mode==='single')assert.match(t,/결정단가/);
+      assert.match(t,/감정평가액/);if(mode==='single'){assert.match(t,/결정단가/);assert.match(t,/탁상단가\s*50,203,355/);assert.match(t,/탁상\s*7,900,000,000/);}   // 탁상·탁상단가도 같은 상자에(2026-12-05)
       const box=await fl.boundingBox(),mb=await page.locator('#mode-bar').boundingBox();
       assert.ok(box.y>=mb.y+mb.height-1&&box.y<mb.y+mb.height+20,mode+': 위쪽(상단 바 바로 아래) '+JSON.stringify(box));
       await page.screenshot({path:path.join(process.env.SHOT_DIR||require('os').tmpdir(),'result_float_'+mode+'.png')});
