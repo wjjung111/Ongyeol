@@ -5050,7 +5050,7 @@ async function downloadCheonggu(){
   if(!c){alert('감정평가액이 아직 없어 평가수수료를 계산할 수 없습니다.\n토지·건물 평가를 먼저 마치세요.');return;}
   var f0=function(n){return n?A.fmt(n):'-';},stripDot=function(s){return String(s||'').trim().replace(/\.$/,'');};
   var map={
-    '의뢰인':cgVal('ov_client'),'총계한글':A.numberToKoreanMoney(c.총계)+'원','총계':A.fmt(c.총계),
+    '의뢰인':cgVal('ov_client'),'청구액한글':A.numberToKoreanMoney(c.정산청구액)+'원','청구액':A.fmt(c.정산청구액),'총계한글':A.numberToKoreanMoney(c.총계)+'원','총계':A.fmt(c.총계),
     '의뢰일':stripDot(cgVal('ov_orderDay')||cgVal('ov_writeDay')),'건명':cheongguAddr(),
     '평가수수료':A.fmt(c.평가수수료),
     '여비':f0(c.여비),'물건조사비':f0(c.물건조사비),'공부발급비':f0(c.공부발급비),'기타실비':f0(c.기타실비),
