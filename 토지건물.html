@@ -6637,7 +6637,7 @@ function mapItems(){
   TRADES.forEach(function(c,i){
     if(hidT[i])return;
     var cal=tradeCalc(c);
-    if(hasV(c.loc))pushCase(c,'trade'+i,Object.assign({kind:'거래사례',color:'#16a34a',region:region,poly:true,
+    if(hasV(c.loc))pushCase(c,'trade'+i,Object.assign({kind:'거래사례',color:'#16a34a',region:region,region2:c.sgg||'',poly:true,
       pick:!!used.t[i],
       info:mapInfo([mapUnit(cal.landUnit,'토지단가'),mapDate(c.date,'거래시점')])},
       mapBubble('거래사례',c,c.loc,{use:c.use,jimok:c.jimok,road:c.road,landA:c.landA,total:c.total,date:c.date,landUnit:cal.landUnit})),'거래 #'+docTradeNo(i));
