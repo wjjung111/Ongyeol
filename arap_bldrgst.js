@@ -102,6 +102,17 @@ var SIDO=/^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강�
 function looksRoad(q){return /(로|길)\s*\d+/.test(q)&&!/[동리가]\s*\d+/.test(q);}
 // 등기 지번주소(예: '서울특별시 서초구 방배동 1344, 1344-1, 1344-2' / '… 456 외 8필지')에서 첫 필지만
 function firstParcel(s){return txt(s).split(/[,，]/)[0].replace(/\s*외\s*\d+\s*필지.*$/,'').replace(/번지/g,'').trim();}
+// 등기 호 '902' ↔ 대장 '0902호' — 앞 0을 떼고 견준다
+function hoKey(s){return stripHo(s).replace(/\s/g,'').replace(/^0+(?=\d)/,'');}
+// 등기 인식 직후 자동 조회에 쓸 주소 차례 — 첫 필지, 그다음 같은 동의 나머지 필지(첫 필지가 대표지번이 아니어서 대장이 없을 때 차례로)
+function autoAddrs(jibun,parcels){
+  var first=firstParcel(jibun),out=[];if(!first)return out;out.push(first);
+  var m=first.match(/^(.*?)\s*((?:산\s*)?\d+(?:-\d+)?)$/);if(!m||!m[1])return out;
+  var seen={};seen[m[2].replace(/\s/g,'')]=1;
+  (parcels||[]).forEach(function(p){var t=txt(p&&typeof p==='object'?p.jibun:p).replace(/번지/g,'').match(/((?:산\s*)?\d+(?:-\d+)?)\s*$/);if(!t)return;
+    var k=t[1].replace(/\s/g,'');if(seen[k])return;seen[k]=1;out.push(m[1]+' '+k);});
+  return out;
+}
 async function search(q){
   q=txt(q);if(!q)throw new Error('주소를 입력하세요');
   var cands;
@@ -229,10 +240,37 @@ function Panel(props){
   var st11=useState(''),hoMsg=st11[0],setHoMsg=st11[1];
   // 기본은 덮어쓰기(2026-10-14 사용자 결정 — 다른 건을 복사해 쓸 때 옛 값이 남지 않게). 체크하면 빈칸만
   var lastUnit=useRef(null);   // 마지막으로 채운 호 값 — 체크 해제 때 덮어쓰기 재적용용
+  var st12=useState(false),needDong=st12[0],setNeedDong=st12[1];   // 자동 조회에서 등기의 동을 대장에서 못 찾음 → 사용자가 동을 고를 때까지 건물 칸을 채우지 않는다
+  var autoCtx=useRef(null);    // 등기 인식 직후 자동 조회 중이면 그 인식값({dong,ho,area,units}) — 직접 🔍 조회하면 비움
+  var autoSeen=useRef(0);
+  // 등기 인식 직후(props.auto.n이 바뀜) 등기 주소로 바로 조회 → 동·호까지 채움 (2026-12-05)
+  R.useEffect(function(){var a=props.auto;if(!a||!a.n||a.n===autoSeen.current)return;autoSeen.current=a.n;runAuto(a);},[props.auto&&props.auto.n]);
+  async function runAuto(a){
+    var list=(a.addrs||[]).filter(Boolean).slice(0,6);if(!list.length)return;
+    setErr('');setCands(null);setBld(null);setHos([]);setHo('');setHoMsg('');setNeedDong(false);setQ(list[0]);
+    autoCtx.current=a;setBusy(true);
+    var lastErr=null;
+    try{
+      for(var i=0;i<list.length;i++){
+        setMsg('등기 주소로 건축물대장 자동 조회 중… '+list[i]);
+        try{
+          var c=await search(list[i]);
+          if(c.length!==1){
+            if(i>0)continue;
+            setCands(c);setMsg('등기 주소와 같은 지번이 '+c.length+'곳에 있습니다 — 아래에서 고르세요.');return;
+          }
+          await pickCore(c[0]);setQ(list[i]);return;
+        }catch(e){lastErr=e;}
+      }
+      console.error('건축물대장 자동 조회',lastErr);
+      setMsg('');setErr('등기 주소로 건축물대장을 자동으로 불러오지 못했습니다 — 주소를 고쳐 「🔍 조회」를 눌러 주세요. ('+(lastErr&&lastErr.message||lastErr)+')');
+    }finally{setBusy(false);}
+  }
 
   var opts={onlyEmpty:onlyEmpty};
   function fail(e){console.error('건축물대장',e);setErr('실패: '+(e&&e.message||e));}
   async function doSearch(){
+    autoCtx.current=null;setNeedDong(false);
     setErr('');setMsg('');setCands(null);setBld(null);setHos([]);setHo('');setHoMsg('');
     setBusy(true);
     try{
@@ -244,41 +282,89 @@ function Panel(props){
   }
   async function pick(c){
     setCands(null);setBusy(true);setErr('');
-    try{
-      setMsg('건축물대장 조회 중… ('+c.addr+')');
-      var b=await load(c.id,c.addr);
-      setBld(b);
-      // 등기에서 읽은 동이 있으면 그 동을 미리 고른다
-      var want=stripDong(ov.dong),d0=b.dongs.find(function(d){return stripDong(d)===want&&want!=='';});
-      if(d0==null)d0=b.dongs[0];
-      setMsg('✅ '+c.addr+' · 동 '+b.dongs.length+'개'+(b.isJiphap?'':' · 집합건물 대장이 아닙니다(호 목록 없음)'));
-      await chooseDong(b,d0);
-    }catch(e){fail(e);setMsg('');}finally{setBusy(false);}
+    try{await pickCore(c);}catch(e){fail(e);setMsg('');}finally{setBusy(false);}
+  }
+  async function pickCore(c){
+    var a=autoCtx.current;
+    setMsg('건축물대장 조회 중… ('+c.addr+')');
+    var b=await load(c.id,c.addr);
+    setBld(b);
+    // 등기에서 읽은 동이 있으면 그 동을 미리 고른다
+    var want=stripDong(a?a.dong:ov.dong),d0=b.dongs.find(function(d){return stripDong(d)===want&&want!=='';});
+    setMsg('✅ '+(a?'등기 주소로 자동 조회 — ':'')+c.addr+' · 동 '+b.dongs.length+'개'+(b.isJiphap?'':' · 집합건물 대장이 아닙니다(호 목록 없음)'));
+    // 자동 조회인데 동이 여러 개고 등기의 동을 못 찾으면 엉뚱한 동 값으로 채우지 않는다
+    if(a&&d0==null&&b.dongs.length>1){
+      setNeedDong(true);setDong('');setHos([]);setHo('');
+      setHoMsg('⚠ '+(want?'등기의 동('+want+')을 대장에서 찾지 못했습니다':'대장에 동이 여러 개입니다')+' — 동을 고르면 채웁니다');
+      return;
+    }
+    if(d0==null)d0=b.dongs[0];
+    await chooseDong(b,d0);
   }
   async function chooseDong(b,d){
+    var a=autoCtx.current;
+    setNeedDong(false);
     setDong(d);setHos([]);setHo('');setHoMsg('');lastUnit.current=null;
-    props.onApply&&props.onApply(buildingFields(b,d),Object.assign({kind:'building'},opts));
+    var bf=buildingFields(b,d);
+    if(a&&props.multi)delete bf.jibun;   // 여러 호수는 지번주소도 덮어쓰므로, 자동 조회 땐 등기에서 읽은 지번주소를 지킨다
+    props.onApply&&props.onApply(bf,Object.assign({kind:'building'},opts));
     if(!b.isJiphap)return;
+    if(a&&props.multi){await autoUnits(b,d,a);return;}
     try{
       setHoMsg('호 목록 불러오는 중…');
       var r=await hoList(b.pnu,d);
       setHos(r.list);
       setHoMsg(r.list.length?(r.list.length+'호'+(r.truncated?' ⚠ 일부만 받음('+r.got+'/'+r.total+')'+(r.proxyOld?' — 프록시 구버전':''):'')):'이 동의 호 목록(전유부)이 없습니다.');
       // 등기에서 읽은 호가 목록에 있으면 미리 고르되, 채우기는 사용자가 확인하도록 버튼/선택으로
-      var want=stripHo(ov.ho);
-      if(want&&!props.multi){var h0=r.list.find(function(x){return stripHo(x.hoNm)===want;});if(h0){setHo(h0.hoNm);await chooseHo(b,d,h0.hoNm);}}
+      var want=hoKey(a?a.ho:ov.ho);
+      if(want&&!props.multi){var h0=r.list.find(function(x){return hoKey(x.hoNm)===want;});
+        if(h0){setHo(h0.hoNm);await chooseHo(b,d,h0.hoNm,a);}
+        else if(a)setHoMsg('⚠ 등기의 호('+want+')를 대장 호 목록('+r.list.length+'호)에서 찾지 못했습니다 — 호를 직접 고르세요');}
     }catch(e){console.error('호 목록',e);setHoMsg('호 목록 조회 실패: '+e.message);}
   }
-  async function chooseHo(b,d,hn){
+  // 등기 전유면적과 대장 전유면적이 다르면 알려 줄 문구(같으면 '')
+  function areaDiff(regArea,expos){var n=parseFloat(String(regArea==null?'':regArea).replace(/,/g,''));return (!isNaN(n)&&n>0&&Math.abs(n-expos)>0.005)?n:null;}
+  async function chooseHo(b,d,hn,a){
     setHo(hn);if(!hn)return;
     setBusy(true);
     try{
       setHoMsg('전유·공용 면적 조회 중… '+(d?d+' ':'')+hn);
       var f=await unitFields(b.pnu,d,hn);
-      var sum=f._sum;delete f._sum;lastUnit.current=f;
+      var sum=f._sum;delete f._sum;
+      // 자동 조회: 동·호 표기는 등기에서 읽은 그대로 둔다(대장 '0902호' → 등기 '902')
+      if(a){if(txt(a.dong))f.dong=stripDong(a.dong);if(txt(a.ho))f.ho=stripHo(a.ho);}
+      lastUnit.current=f;
       props.onApply&&props.onApply(f,Object.assign({kind:'unit'},opts));
-      setHoMsg('✅ '+(sum.dong?sum.dong+' ':'')+sum.ho+' · 전유 '+sum.expos+'㎡ · 공용 '+sum.pub+'㎡'+(props.multi?' → 상세물건정보 표에 넣었습니다':' → 칸에 채웠습니다'));
+      var df=a?areaDiff(a.area,sum.expos):null;
+      setHoMsg('✅ '+(sum.dong?sum.dong+' ':'')+sum.ho+' · 전유 '+sum.expos+'㎡ · 공용 '+sum.pub+'㎡'+(props.multi?' → 상세물건정보 표에 넣었습니다':' → 칸에 채웠습니다')
+        +(df!=null?' ⚠ 등기 전유면적 '+df+'㎡와 다릅니다 — 대장 값으로 채웠으니 확인하세요':''));
     }catch(e){console.error('호 상세',e);setHoMsg('실패: '+e.message);}finally{setBusy(false);}
+  }
+  // 여러 호수 자동 조회 — 등기에서 읽은 호마다 대장 전유·공용 면적을 표의 같은 동·호 줄에 채운다
+  async function autoUnits(b,d,a){
+    var us=(a.units||[]).filter(function(u){return u&&txt(u.ho);}).slice(0,60);
+    if(!us.length){try{var r0=await hoList(b.pnu,d);setHos(r0.list);setHoMsg(r0.list.length?r0.list.length+'호':'이 동의 호 목록(전유부)이 없습니다.');}catch(e){setHoMsg('호 목록 조회 실패: '+e.message);}return;}
+    var cache={},ok=0,miss=[],diff=[];
+    for(var i=0;i<us.length;i++){
+      var u=us[i],label=(txt(u.dong)?stripDong(u.dong)+'동 ':'')+stripHo(u.ho)+'호';
+      setHoMsg('등기 호 '+us.length+'개 대장 면적 조회 중… ('+(i+1)+'/'+us.length+') '+label);
+      try{
+        var wd=stripDong(u.dong),dn=b.dongs.find(function(x){return stripDong(x)===wd&&wd!=='';});
+        if(dn==null&&b.dongs.length===1)dn=b.dongs[0];
+        if(dn==null){miss.push(label);continue;}
+        if(!cache[dn])cache[dn]=(await hoList(b.pnu,dn)).list;
+        var wh=hoKey(u.ho),h0=cache[dn].find(function(x){return hoKey(x.hoNm)===wh;});
+        if(!h0){miss.push(label);continue;}
+        var f=await unitFields(b.pnu,dn,h0.hoNm),sum=f._sum;delete f._sum;
+        f.dong=txt(u.dong);f.ho=txt(u.ho);   // 표의 같은 동·호 줄을 찾도록 등기 표기 그대로
+        if(areaDiff(u.area,sum.expos)!=null)diff.push(label+'(등기 '+areaDiff(u.area,sum.expos)+' → 대장 '+sum.expos+')');
+        props.onApply&&props.onApply(f,Object.assign({kind:'unit'},opts));ok++;
+      }catch(e){console.error('호 자동 조회',label,e);miss.push(label);}
+    }
+    if(cache[d])setHos(cache[d]);else{try{setHos((await hoList(b.pnu,d)).list);}catch(e){}}
+    setHoMsg((ok?'✅ 등기 호 '+ok+'개 대장 면적을 표에 채웠습니다':'')
+      +(miss.length?' ⚠ 대장에서 못 찾은 호: '+miss.join(', ')+' — 직접 고르세요':'')
+      +(diff.length?' ⚠ 등기 전유면적과 다름: '+diff.join(', '):''));
   }
   // '빈칸만 채우기'를 바꾸면 이미 조회한 건물·호 값을 새 규칙으로 다시 적용(끄면 대장 값으로 덮어씀)
   function toggleOnlyEmpty(v){
@@ -292,7 +378,7 @@ function Panel(props){
   var gh=Object.assign({},S.btn||{},{background:'#fff',color:C.acc||'#2563eb',border:'1px solid '+(C.acc||'#2563eb'),padding:'4px 10px',fontSize:11});
   var hint={fontSize:11,color:'#666'};
   return h('div',{style:Object.assign({},S.card||{},{background:'#f0fdf4',border:'1px solid #bbf7d0'})},
-    h('div',{style:S.h2||{}},'🏢 건축물대장 불러오기 ',h('span',{style:{fontSize:11,fontWeight:400,color:'#666'}},'(주소로 조회 — 대장 값으로 칸을 덮어씁니다. 지번주소는 등기 값 유지)')),
+    h('div',{style:S.h2||{}},'🏢 건축물대장 불러오기 ',h('span',{style:{fontSize:11,fontWeight:400,color:'#666'}},'(등기를 인식하면 등기 주소로 자동 조회 · 직접 조회도 가능 — 대장 값으로 칸을 덮어씁니다. 지번주소는 등기 값 유지)')),
     h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginBottom:6}},
       h('span',{style:Object.assign({},S.lbl||{},{minWidth:70})},'주소'),
       h('input',{style:Object.assign({},inp,{flex:1,minWidth:260}),value:q,onChange:function(e){setQ(e.target.value);},placeholder:'조회할 지번주소 또는 도로명주소를 입력하세요',onKeyDown:function(e){if(e.key==='Enter'&&!busy)doSearch();}}),
@@ -305,8 +391,8 @@ function Panel(props){
     cands?h('div',{style:{display:'flex',gap:6,flexWrap:'wrap',marginBottom:6}},cands.map(function(c,i){return h('button',{key:i,style:gh,onClick:function(){pick(c);}},c.addr);})):null,
     bld?h('div',{style:{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}},
       h('span',{style:Object.assign({},S.lbl||{},{minWidth:70})},'동 / 호'),
-      h('select',{style:Object.assign({},S.sel2||inp,{minWidth:110}),value:dong,disabled:busy,onChange:function(e){chooseDong(bld,e.target.value);}},
-        bld.dongs.map(function(d){return h('option',{key:d,value:d},d||'(동 구분 없음)');})),
+      h('select',{style:Object.assign({},S.sel2||inp,{minWidth:110}),value:needDong?'__none__':dong,disabled:busy,onChange:function(e){if(e.target.value!=='__none__')chooseDong(bld,e.target.value);}},
+        (needDong?[h('option',{key:'__none__',value:'__none__'},'동을 고르세요')]:[]).concat(bld.dongs.map(function(d){return h('option',{key:d,value:d},d||'(동 구분 없음)');}))),
       bld.isJiphap?h('select',{style:Object.assign({},S.sel2||inp,{minWidth:130}),value:ho,disabled:busy||!hos.length,onChange:function(e){chooseHo(bld,dong,e.target.value);}},
         [h('option',{key:'',value:''},hos.length?(props.multi?'호를 고르면 표에 추가':'호를 선택하세요'):'호 목록 없음')].concat(hos.map(function(x){return h('option',{key:x.hoNm,value:x.hoNm},x.hoNm+(x.purps?' · '+x.purps:''));}))):null,
       h('span',{style:Object.assign({},hint,/실패|⚠/.test(hoMsg)?{color:'#dc2626',fontWeight:600}:{})},hoMsg),
@@ -314,6 +400,6 @@ function Panel(props){
   );
 }
 
-window.ArapBldrgst={buildingNameOnly:buildingNameOnly,search:search,load:load,buildingFields:buildingFields,cleanPurps:cleanPurps,hoList:hoList,unitFields:unitFields,firstParcel:firstParcel,Panel:Panel,
-  _internal:{stripDong:stripDong,stripHo:stripHo,looksRoad:looksRoad,numStr:numStr,dot:dot}};
+window.ArapBldrgst={buildingNameOnly:buildingNameOnly,search:search,load:load,buildingFields:buildingFields,cleanPurps:cleanPurps,hoList:hoList,unitFields:unitFields,firstParcel:firstParcel,autoAddrs:autoAddrs,Panel:Panel,
+  _internal:{stripDong:stripDong,stripHo:stripHo,looksRoad:looksRoad,hoKey:hoKey,numStr:numStr,dot:dot}};
 })();
