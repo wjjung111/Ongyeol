@@ -196,7 +196,40 @@ function geocode(q,key){
     var v=(isFinite(x)&&isFinite(y))?
       {x:x,y:y,addr:(it.address&&(it.address.parcel||it.address.road))||it.title||q,q:q,pnu:it.id||''}:null;
     GEO[q]=v;return v;
-  }).catch(function(e){console.error('지오코딩 실패',q,e);GEO[q]=null;return null;});
+  }).catch(function(e){console.error('지오코딩 실패',q,e);return null;});   // 통신 실패는 기억하지 않는다(다음에 다시 시도)
+}
+// ── 동·지번만 적은 사례가 본건과 다른 시·군·구일 때 (2026-12-05) ──
+// 「노고산동 57-13」에 본건 시군구(서대문구)를 붙여 찾으면 실패한다(실제는 마포구). 그럴 때만:
+//  ① 호출한 쪽이 아는 시군구(alt — 토건 사례의 c.sgg)를 붙여 찾고 ② 동·지번만으로 찾아 본건과 같은 시·도 후보 중 기준점(ref=본건)에 가장 가까운 곳.
+//  다른 시·도 후보만 있으면 하나뿐일 때만 쓴다(전국에 흔한 동 이름이 엉뚱한 곳에 찍히지 않게).
+// 돌려주는 값의 q는 원래 질의문(baseQ) 그대로 — 다음에 다시 찾지 않도록. far=true는 「본건 시군구 밖에서 찾음」 표시.
+function sidoKey(s){return String(s||'').trim().split(/\s+/)[0].replace(/(특별시|광역시|특별자치시|특별자치도|도)$/,'');}
+function geocodeLoose(loc,region,alt,ref,key,baseQ){
+  var bare=String(loc||'').trim().replace(/\s+/g,' ');
+  if(!bare||!region||query(bare,region)===bare)return Promise.resolve(null);   // 이미 시군구까지 적은 주소면 더 찾지 않는다
+  var done=function(v){return v?{x:v.x,y:v.y,addr:v.addr,q:baseQ,pnu:v.pnu,far:true}:null;};
+  var altQ=alt&&String(alt).trim()!==String(region).trim()?query(bare,alt):'';
+  return (altQ?geocode(altQ,key):Promise.resolve(null)).then(function(v){
+    if(v)return done(v);
+    var lk='~'+region+'|'+bare;
+    if(GEO[lk]!==undefined)return done(GEO[lk]);
+    var url=SEARCH_BASE+'?service=search&request=search&version=2.0&size=10&page=1&query='+
+      encodeURIComponent(bare)+'&type=address&category=parcel&format=json&errorformat=json&key='+key;
+    return fetch(url).then(function(r){return r.json();}).catch(function(){return jsonp(url);}).then(function(d){
+      var sido=sidoKey(region);
+      var c=((d&&d.response&&d.response.result&&d.response.result.items)||[]).map(function(it){
+        var p=it.point,x=p&&parseFloat(p.x),y=p&&parseFloat(p.y);
+        return {x:x,y:y,addr:(it.address&&(it.address.parcel||it.address.road))||it.title||bare,pnu:it.id||''};
+      }).filter(function(o){return isFinite(o.x)&&isFinite(o.y);});
+      var same=c.filter(function(o){return sidoKey(o.addr)===sido;}),pick=null;
+      if(same.length){
+        pick=same[0];
+        if(ref&&same.length>1){var dist=function(o){var dx=(o.x-ref.x)*Math.cos(ref.y*Math.PI/180),dy=o.y-ref.y;return dx*dx+dy*dy;};
+          same.forEach(function(o){if(dist(o)<dist(pick))pick=o;});}
+      }else if(c.length===1)pick=c[0];
+      GEO[lk]=pick;return done(pick);
+    }).catch(function(e){console.error('지오코딩(동·지번만) 실패',bare,e);return null;});
+  });
 }
 
 // ── 필지 경계(연속지적도) ──
@@ -914,7 +947,7 @@ function create(opt){
       return Promise.resolve();
     }
     status('주소 조회 중… (0/'+items.length+')');
-    var done=0,miss=[],key=getKey();
+    var done=0,miss=[],retry=[],key=getKey();
     return Promise.all(items.map(function(it){
       var q=query(it.loc,it.region),cached=it.o._xy;
       var usable=cached&&isFinite(cached.x)&&isFinite(cached.y);
@@ -923,10 +956,21 @@ function create(opt){
       return geocode(q,key).then(function(v){
         done++;status('주소 조회 중… ('+done+'/'+items.length+')');
         if(v){it.xy=it.o._xy=v;return;}
-        if(usable){it.xy=cached;miss.push(it.label+'(주소 재조회 실패 — 이전 위치 유지)');return;}
-        miss.push(it.label+' “'+it.loc+'”');
+        retry.push({it:it,q:q,cached:usable?cached:null});
       });
     })).then(function(){
+      // 본건 시군구를 붙여 못 찾은 것 — 동·지번만으로 한 번 더(본건과 다른 구의 사례). 기준점 = 먼저 찾은 첫 항목(본건)
+      if(!retry.length)return;
+      var r0=items.filter(function(i){return i.xy&&isFinite(i.xy.x);})[0],ref=r0?{x:r0.xy.x,y:r0.xy.y}:null;
+      status('다른 시·군·구에서 찾는 중… ('+retry.length+'곳)');
+      return Promise.all(retry.map(function(r){
+        return geocodeLoose(r.it.loc,r.it.region,r.it.region2,ref,key,r.q).then(function(v){
+          if(v){r.it.xy=r.it.o._xy=v;return;}
+          if(r.cached){r.it.xy=r.cached;miss.push(r.it.label+'(주소 재조회 실패 — 이전 위치 유지)');return;}
+          miss.push(r.it.label+' “'+r.it.loc+'”');
+        });
+      }));
+    }).then(function(){
       // 필지 경계 — poly를 요청한 항목(토지)만. 한 번 시도한 것은 다시 부르지 않는다.
       var need=items.filter(function(it){return it.poly&&it.xy&&!it.xy.geom&&!it.xy.geomTried;});
       if(!need.length)return;
@@ -945,10 +989,11 @@ function create(opt){
       var ok=items.filter(function(i){return i.xy&&!hidden[i.kind];}).length;
       var hid=items.filter(function(i){return i.xy&&hidden[i.kind];}).length;
       var want=items.filter(function(i){return i.poly&&i.xy;}).length;
+      var far=[];items.forEach(function(i){if(i.xy&&i.xy.far&&far.indexOf(i.label)<0)far.push(i.label);});
       var got=items.filter(function(i){return i.xy&&i.xy.geom;}).length;
       // 필지 경계를 한 건도 못 받으면 조용히 점만 찍히므로 이유를 알려 준다(키에 데이터API 권한이 없는 경우)
       var pmsg=want?(got?(' · 필지 경계 '+got+'/'+want):' · 필지 경계를 못 받아 점으로 표시합니다(브이월드 키에 데이터API 권한 확인 필요)'):'';
-      status('✅ '+ok+'곳 표시'+(hid?(' · 체크를 꺼 '+hid+'곳 숨김'):'')+(miss.length?(' · '+miss.length+'곳 실패'):'')+pmsg+(force?' (주소로 다시 찾음)':''),want&&!got);
+      status('✅ '+ok+'곳 표시'+(hid?(' · 체크를 꺼 '+hid+'곳 숨김'):'')+(miss.length?(' · '+miss.length+'곳 실패'):'')+(far.length?(' · 본건과 다른 시·군·구에서 찾음 '+far.length+'곳('+far.join(', ')+')'):'')+pmsg+(force?' (주소로 다시 찾음)':''),want&&!got);
       if(missEl)missEl.innerHTML=miss.length?
         ('⚠️ 위치를 못 찾은 항목: <b>'+miss.map(esc).join('</b> / <b>')+'</b> — 소재지 칸의 지번을 확인하거나, 지도에서 비슷한 핀을 끌어다 놓아 주세요.'):'';
     });
